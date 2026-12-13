@@ -327,7 +327,9 @@ public partial class MainWindow : Window
     private void GoMods_Click(object s, RoutedEventArgs e) => NavInstalled.IsChecked = true;
 
     // ---------------- friends ----------------
-    private readonly DispatcherTimer friendTimer = new() { Interval = TimeSpan.FromSeconds(30) };
+    private readonly DispatcherTimer friendTimer = new() { Interval = TimeSpan.FromSeconds(15) };
+    private readonly DispatcherTimer askTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly List<CodeAskView> asks = new();
     private Dictionary<string, (string status, string name, long time)> friendStatus = new();
     private readonly List<FriendRequest> requests = new();
     private readonly HashSet<string> dismissed = new();
@@ -342,6 +344,9 @@ public partial class MainWindow : Window
         FriendNameBox.Text = settings.FriendName;
         friendTimer.Tick += async (_, _) => await FriendsTick(false);
         friendTimer.Start();
+        GameLink.WriteMe(settings.FriendCode, MyName());
+        askTimer.Tick += (_, _) => CheckAsks();
+        askTimer.Start();
         Loaded += async (_, _) => await FriendsTick(true);
         Closing += (_, _) =>
         {
@@ -362,7 +367,7 @@ public partial class MainWindow : Window
             friendTicks++;
             string mine = IsGameRunning() ? "playing" : "online";
             // Tell friends we're here: every minute, or right away when it changes.
-            if (now || mine != lastSent || friendTicks % 2 == 0)
+            if (now || mine != lastSent || friendTicks % 4 == 0)
             {
                 try { await Friends.SendStatus(settings.FriendCode, MyName(), mine); lastSent = mine; } catch (Exception) { }
             }
@@ -376,15 +381,27 @@ public partial class MainWindow : Window
                     if (st.status != "offline" && f.LastSeen < st.time) { f.LastSeen = st.time; changed = true; }
                     if (st.name.Length > 0 && st.name != f.Name) { f.Name = st.name.Length > 20 ? st.name.Substring(0, 20) : st.name; changed = true; }
                 }
-            // Friend requests: once a minute.
-            if (now || friendTicks % 2 == 1)
+            // Friend requests and code answers: every tick.
             {
                 try
                 {
                     var got = await Friends.Requests(settings.FriendCode, settings.InboxSince);
                     foreach (var r in got)
-                        if (!settings.Friends.Any(f => f.Code == r.code) && !requests.Any(q => q.Code == r.code) && !dismissed.Contains(r.code))
+                    {
+                        if (r.kind == "code")
+                        {
+                            // Someone accepted your in-game ask: they're your friend now, and the game shows their code.
+                            if (!settings.Friends.Any(f => f.Code == r.code)) settings.Friends.Add(new FriendEntry { Code = r.code, Name = r.name });
+                            requests.RemoveAll(q => q.Code == r.code);
+                            GameLink.Reply("code", r.name.Length > 0 ? r.name : "They", r.code);
+                            AddStatus.Text = (r.name.Length > 0 ? r.name : "Someone") + " shared their friend code with you: " + (settings.HideCodes ? "••••-••••" : Friends.Pretty(r.code)) + ". Added to your friends.";
+                            changed = true;
+                        }
+                        else if (r.kind == "no")
+                            GameLink.Reply("no", r.name.Length > 0 ? r.name : "They", "");
+                        else if (!settings.Friends.Any(f => f.Code == r.code) && !requests.Any(q => q.Code == r.code) && !dismissed.Contains(r.code))
                             requests.Add(new FriendRequest { Code = r.code, Name = r.name.Length > 0 ? r.name : "Someone" });
+                    }
                     if (got.Count > 0) { settings.InboxSince = got.Max(r => r.time) + 1; changed = true; }
                 }
                 catch (Exception) { }
@@ -408,8 +425,9 @@ public partial class MainWindow : Window
         int on = views.Count(v => v.Status != "offline");
         FriendsHeader.Text = views.Count == 0 ? "FRIENDS" : "FRIENDS   ·   " + on + " online";
         RequestList.ItemsSource = requests.Select(r => new FriendRequest { Code = r.Code, Name = r.Name, Hidden = settings.HideCodes }).ToList();
-        FriendsDot.Visibility = on > 0 || requests.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        FriendsDot.Background = requests.Count > 0 ? (Brush)FindResource("Accent") : (Brush)FindResource("Good");
+        AskList.ItemsSource = asks.ToList();
+        FriendsDot.Visibility = on > 0 || requests.Count > 0 || asks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FriendsDot.Background = requests.Count > 0 || asks.Count > 0 ? (Brush)FindResource("Accent") : (Brush)FindResource("Good");
     }
 
     private void ShowMyCode()
@@ -471,6 +489,44 @@ public partial class MainWindow : Window
 
     private async void RefreshFriends_Click(object s, RoutedEventArgs e) => await FriendsTick(true);
 
+    // ---------- "can I have your friend code?" from the game ----------
+    private void CheckAsks()
+    {
+        var got = GameLink.TakeAsks();
+        if (got.Count == 0) return;
+        foreach (var a in got)
+            if (a.Code != settings.FriendCode && !asks.Any(x => x.Code == a.Code)) asks.Add(a);
+        ShowFriends();
+        // Bring the launcher up on the Friends page so you see it when you take your headset off.
+        NavFriends.IsChecked = true;
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        Topmost = true; Topmost = false;
+    }
+
+    private async void AcceptAsk_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as FrameworkElement)?.DataContext is not CodeAskView a) return;
+        asks.RemoveAll(x => x.Code == a.Code);
+        string name = a.Name.Length > 0 ? a.Name : a.Nick;
+        if (!settings.Friends.Any(f => f.Code == a.Code)) { settings.Friends.Add(new FriendEntry { Code = a.Code, Name = name }); settings.Save(); }
+        ShowFriends();
+        try
+        {
+            await Friends.SendCode(a.Code, settings.FriendCode, MyName());
+            AddStatus.Text = "Sent your code to " + (a.Nick.Length > 0 ? a.Nick : name) + ". You're friends now.";
+        }
+        catch (Exception) { AddStatus.Text = "Couldn't reach the internet to send your code. Try again."; asks.Add(a); ShowFriends(); }
+    }
+
+    private async void DeclineAsk_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as FrameworkElement)?.DataContext is not CodeAskView a) return;
+        asks.RemoveAll(x => x.Code == a.Code);
+        ShowFriends();
+        try { await Friends.SendNo(a.Code, MyName()); } catch (Exception) { }
+    }
+
     private void CopyCode_Click(object s, RoutedEventArgs e)
     {
         try { Clipboard.SetText(Friends.Pretty(settings.FriendCode)); AddStatus.Text = settings.HideCodes ? "Copied your code." : "Copied your code: " + Friends.Pretty(settings.FriendCode); } catch (Exception) { }
@@ -480,6 +536,7 @@ public partial class MainWindow : Window
     {
         settings.FriendName = FriendNameBox.Text.Trim();
         settings.Save();
+        GameLink.WriteMe(settings.FriendCode, MyName());
         lastSent = "";
         AddStatus.Text = "Saved. Friends now see you as " + MyName() + ".";
         await FriendsTick(true);

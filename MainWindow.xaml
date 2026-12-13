@@ -425,6 +425,25 @@
                         </DockPanel>
                         <TextBlock x:Name="AddStatus" FontSize="12" Margin="0,6,0,0" Foreground="{StaticResource Muted}"/>
 
+                        <ItemsControl x:Name="AskList" Margin="0,8,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#3A1E33" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,0,0,8">
+                                        <DockPanel>
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                                <Button Style="{StaticResource AccentBtn}" Content="Accept" Click="AcceptAsk_Click" Margin="0,0,6,0"/>
+                                                <Button Style="{StaticResource Btn}" Content="Decline" Click="DeclineAsk_Click"/>
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{Binding Sub}" FontSize="11" Foreground="#F3B6D8"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
                         <ItemsControl x:Name="RequestList" Margin="0,8,0,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>

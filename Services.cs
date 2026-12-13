@@ -748,6 +748,12 @@ public static class Friends
     public static Task SendAdd(string toCode, string myCode, string name) =>
         Post(Inbox(toCode), new Dictionary<string, string> { ["t"] = "add", ["n"] = name, ["c"] = myCode });
 
+    /// <summary>Answer to an in-game "can I have your friend code?": yes (with the code) or no.</summary>
+    public static Task SendCode(string toCode, string myCode, string name) =>
+        Post(Inbox(toCode), new Dictionary<string, string> { ["t"] = "code", ["n"] = name, ["c"] = myCode });
+    public static Task SendNo(string toCode, string name) =>
+        Post(Inbox(toCode), new Dictionary<string, string> { ["t"] = "no", ["n"] = name });
+
     /// <summary>Newest status per friend code from the last few minutes: code -> (status, name, time).</summary>
     public static async Task<Dictionary<string, (string status, string name, long time)>> Statuses(IEnumerable<string> codes)
     {
@@ -774,20 +780,23 @@ public static class Friends
         return result;
     }
 
-    /// <summary>People who added you since a time (unix seconds).</summary>
-    public static async Task<List<(string code, string name, long time)>> Requests(string myCode, long since)
+    /// <summary>Your inbox since a time (unix seconds): friend requests ("add"), and answers to code asks ("code" / "no").</summary>
+    public static async Task<List<(string kind, string code, string name, long time)>> Requests(string myCode, long since)
     {
-        var list = new List<(string, string, long)>();
+        var list = new List<(string, string, string, long)>();
         string window = since > 0 ? since.ToString() : "12h";
         foreach (var (_, msg, time) in await Poll(Inbox(myCode), window))
         {
             try
             {
                 using JsonDocument d = JsonDocument.Parse(msg);
-                if (!d.RootElement.TryGetProperty("t", out var t) || t.GetString() != "add") continue;
+                string kind = d.RootElement.TryGetProperty("t", out var t) ? t.GetString() ?? "" : "";
+                if (kind != "add" && kind != "code" && kind != "no") continue;
                 string code = Clean(d.RootElement.TryGetProperty("c", out var c) ? c.GetString() ?? "" : "");
                 string nm = d.RootElement.TryGetProperty("n", out var n) ? n.GetString() ?? "" : "";
-                if (code.Length == 8 && code != myCode) list.Add((code, nm.Length > 20 ? nm.Substring(0, 20) : nm, time));
+                nm = nm.Length > 20 ? nm.Substring(0, 20) : nm;
+                if (kind == "no") list.Add((kind, "", nm, time));
+                else if (code.Length == 8 && code != myCode) list.Add((kind, code, nm, time));
             }
             catch (Exception) { }
         }
@@ -812,5 +821,78 @@ public static class Friends
             catch (Exception) { }
         }
         return list;
+    }
+}
+
+
+/// <summary>Someone in your Gorilla Tag room asked for your friend code (from the game, through code_requests.jsonl).</summary>
+public sealed class CodeAskView
+{
+    public string Code { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string Nick { get; init; } = "";
+    public string Title => (Nick.Length > 0 ? Nick : Name.Length > 0 ? Name : "Someone") + " wants your friend code";
+    public string Sub => "Asked in Gorilla Tag" + (Name.Length > 0 && Name != Nick ? "  ·  launcher name: " + Name : "");
+}
+
+/// <summary>Files the game (bunnii) and the launcher share in %APPDATA%\cup1d.</summary>
+public static class GameLink
+{
+    public static string Dir => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "cup1d");
+
+    public static void WriteMe(string code, string name)
+    {
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            File.WriteAllText(System.IO.Path.Combine(Dir, "me.json"), JsonSerializer.Serialize(new Dictionary<string, string> { ["code"] = code, ["name"] = name }));
+        }
+        catch (Exception) { }
+    }
+
+    /// <summary>New code asks from the game (the file is emptied after reading).</summary>
+    public static List<CodeAskView> TakeAsks()
+    {
+        var list = new List<CodeAskView>();
+        string f = System.IO.Path.Combine(Dir, "code_requests.jsonl");
+        try
+        {
+            if (!File.Exists(f) || new FileInfo(f).Length == 0) return list;
+            string[] lines = File.ReadAllLines(f);
+            File.WriteAllText(f, "");
+            foreach (string line in lines)
+            {
+                if (line.Trim().Length == 0) continue;
+                try
+                {
+                    using JsonDocument d = JsonDocument.Parse(line);
+                    string code = Friends.Clean(d.RootElement.GetProperty("code").GetString() ?? "");
+                    long time = d.RootElement.TryGetProperty("time", out var t) ? t.GetInt64() : 0;
+                    if (code.Length == 0 || DateTimeOffset.UtcNow.ToUnixTimeSeconds() - time > 600) continue;   // older than 10 minutes
+                    string Cut(string x) => x.Length > 20 ? x.Substring(0, 20) : x;
+                    list.Add(new CodeAskView
+                    {
+                        Code = code,
+                        Name = Cut(d.RootElement.TryGetProperty("name", out var n) ? n.GetString() ?? "" : ""),
+                        Nick = Cut(d.RootElement.TryGetProperty("nick", out var k) ? k.GetString() ?? "" : ""),
+                    });
+                }
+                catch (Exception) { }
+            }
+        }
+        catch (Exception) { }
+        return list;
+    }
+
+    /// <summary>Tell the game how a code ask went (it shows it in front of you).</summary>
+    public static void Reply(string kind, string name, string code)
+    {
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            File.AppendAllText(System.IO.Path.Combine(Dir, "code_replies.jsonl"),
+                JsonSerializer.Serialize(new Dictionary<string, string> { ["kind"] = kind, ["name"] = name, ["code"] = code }) + "\n");
+        }
+        catch (Exception) { }
     }
 }
