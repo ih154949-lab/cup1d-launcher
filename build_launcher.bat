@@ -3,6 +3,10 @@ cd /d "%~dp0"
 echo Build started %date% %time% > build.log
 where dotnet >> build.log 2>&1
 dotnet --version >> build.log 2>&1
+rem Close any copy of the launcher that is running from the build folder (it locks the file).
+taskkill /im "cup1d.exe" /f >nul 2>&1
+taskkill /im "cup1d Launcher.exe" /f >nul 2>&1
+timeout /t 1 /nobreak >nul
 echo === self-contained single file === >> build.log
 dotnet publish cup1d.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:UpdateRepo=ih154949-lab/cup1d-launcher -o publish >> build.log 2>&1
 if errorlevel 1 goto fd

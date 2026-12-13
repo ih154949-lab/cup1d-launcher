@@ -685,11 +685,66 @@ public partial class MainWindow : Window
             VoiceBox.IsChecked = settings.VoiceOn;
             voiceSetup = true;
             voice.Heard += c => Dispatcher.BeginInvoke(async () => await OnVoice(c));
+            voice.Woke += () => Dispatcher.BeginInvoke(() =>
+            {
+                GameLink.Reply("listen", "Cupid", "", "");       // floating logo in game: "listening..."
+                CupidState("listening…");
+            });
+            voice.StatusChanged += () => Dispatcher.BeginInvoke(() => VoiceStatus.Text = voice.Status);
+            voice.Hearing += h => Dispatcher.BeginInvoke(() => VoiceHeard.Text = "Heard: “" + h + "”");
+            WakeBox.Text = settings.WakeWord;
             sendTimer.Tick += async (_, _) => await SendPending();
             Closing += (_, _) => voice.Dispose();
         }
-        if (settings.VoiceOn) voice.Start(settings.Friends.SelectMany(f => new[] { f.Name, f.Nick }).Where(n => n.Trim().Length > 0)); else voice.Stop();
+        if (settings.VoiceOn) voice.Start(settings.Friends.SelectMany(f => new[] { f.Name, f.Nick }).Where(n => n.Trim().Length > 0), settings.WakeWord); else voice.Stop();
         VoiceStatus.Text = voice.Status;
+        CupidName = Voice.CleanWake(settings.WakeWord);
+        VoiceHelp.Text = "Say: “" + CupidName + ", what's the weather” · “" + CupidName + ", who is taylor swift” · “" + CupidName + ", text treedf I love him” · “"
+            + CupidName + ", reply see you soon” · “" + CupidName + ", read my texts” · “" + CupidName + ", who's online” · “" + CupidName + ", accept / decline” · “"
+            + CupidName + ", voice off / voice on”. Or say just “" + CupidName + "”, wait for the ding, then talk. "
+            + "Texts are read back and sent after 4 seconds, so you can say “cancel”. Questions are looked up on the web (DuckDuckGo, Wikipedia, wttr.in for weather). "
+            + "Uses Windows speech recognition on this PC with your default microphone (Windows Settings → Sound → Input). Works while the launcher is open, even minimized.";
+        TalkBox.IsChecked = settings.CupidTalks;
+    }
+
+    private string CupidName = "hey cupid";
+
+    private void SaveWake_Click(object s, RoutedEventArgs e)
+    {
+        string w = Voice.CleanWake(WakeBox.Text);
+        if (Voice.Spoken(WakeBox.Text) != w) MessageBox.Show("Use 1 to 4 words, letters only (like “hey cupid” or “yo jarvis”).", "cup1d");
+        settings.WakeWord = w;
+        WakeBox.Text = w;
+        settings.Save();
+        SetupVoice();
+    }
+
+    private void Talk_Toggled(object s, RoutedEventArgs e)
+    {
+        if (!voiceSetup) return;
+        settings.CupidTalks = TalkBox.IsChecked == true;
+        settings.Save();
+    }
+
+    /// <summary>The little Cupid card in Settings: what it's doing / what it last said, and where it found it.</summary>
+    private void CupidState(string state, string said = "", string src = "", string srcName = "")
+    {
+        CupidCard.Visibility = Visibility.Visible;
+        CupidStateText.Text = state;
+        if (said.Length > 0 || state != "listening…")
+        {
+            CupidSaid.Text = said;
+            CupidSaid.Visibility = said.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            CupidSource.Visibility = src.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            CupidSourceLink.NavigateUri = src.Length > 0 ? new Uri(src) : null;
+            CupidSourceRun.Text = "Source: " + (srcName.Length > 0 ? srcName : new Uri(src.Length > 0 ? src : "https://x").Host);
+        }
+    }
+
+    private void CupidSource_Click(object s, System.Windows.Navigation.RequestNavigateEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true }); } catch (Exception) { }
+        e.Handled = true;
     }
 
     private void Voice_Toggled(object s, RoutedEventArgs e)
@@ -700,20 +755,28 @@ public partial class MainWindow : Window
         SetupVoice();
     }
 
-    /// <summary>Cupid answers out loud and in front of you in game.</summary>
-    private async void Reply(string text)
+    /// <summary>Cupid answers: out loud (unless its voice is off), in the launcher and in front of you in game.
+    /// The source is shown, not spoken.</summary>
+    private async void Reply(string text, string src = "", string srcName = "")
     {
+        CupidState("said", text, src, srcName);
+        string shownSrc = src.Length > 0 ? (srcName.Length > 0 ? srcName : new Uri(src).Host) : "";
+        if (!settings.CupidTalks)
+        {
+            GameLink.Reply("say", "Cupid", "", text, "", shownSrc);
+            return;
+        }
         if (IsGameRunning())
         {
-            // In game: the voice comes out of your gorilla, so the bunnii players near you hear Cupid too.
+            // In game: the voice goes out through your in-game mic, so everyone in the room hears Cupid.
             string wav = await Task.Run(() => voice.SayToFile(text, GameLink.Dir));
-            GameLink.Reply("say", "Cupid", "", text, wav);
+            GameLink.Reply("say", "Cupid", "", text, wav, shownSrc);
             if (wav.Length == 0) voice.Say(text);
         }
         else
         {
             voice.Say(text);
-            GameLink.Reply("say", "Cupid", "", text);
+            GameLink.Reply("say", "Cupid", "", text, "", shownSrc);
         }
     }
 
@@ -734,6 +797,22 @@ public partial class MainWindow : Window
                 Reply("Texting " + f.Shown + ": " + c.Text + ". Say hey cupid cancel to stop.");
                 break;
             }
+            case "ask":
+            {
+                GameLink.Reply("think", "Cupid", "", c.Text);       // spinning logo in game while it looks it up
+                CupidState("thinking… “" + c.Text + "”");
+                Answer a = await Ask.Question(c.Text);
+                Reply(a.Text, a.Source, a.SourceName);
+                break;
+            }
+            case "mute":
+                settings.CupidTalks = false; settings.Save(); TalkBox.IsChecked = false;
+                Reply("Okay, my voice is off. I'll just show my answers. Say " + CupidName + ", voice on, to hear me again.");
+                break;
+            case "unmute":
+                settings.CupidTalks = true; settings.Save(); TalkBox.IsChecked = true;
+                Reply("Voice on! I'm back.");
+                break;
             case "cancel":
                 if (pendingText != null) { pendingText = null; sendTimer.Stop(); Reply("Okay, I won't send it."); }
                 break;

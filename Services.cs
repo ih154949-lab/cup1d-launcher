@@ -80,6 +80,8 @@ public sealed class Settings
     public string FriendCode { get; set; } = "";                     // your code (made the first time)
     public string FriendName { get; set; } = "";                     // what friends see
     public bool HideCodes { get; set; }
+    public string WakeWord { get; set; } = "hey cupid";              // what you say to wake Cupid up
+    public bool CupidTalks { get; set; } = true;                     // Cupid answers out loud (or only as text)
     public bool VoiceOn { get; set; } = true;                        // "hey cupid" voice commands                              // hide friend codes on screen (yours and your friends')
     public List<FriendEntry> Friends { get; set; } = new();
     public long InboxSince { get; set; }                             // last friend-request check (unix seconds)
@@ -923,13 +925,14 @@ public static class GameLink
     }
 
     /// <summary>Tell the game how a code ask went (it shows it in front of you).</summary>
-    public static void Reply(string kind, string name, string code, string text = "", string wav = "")
+    public static void Reply(string kind, string name, string code, string text = "", string wav = "", string src = "")
     {
         try
         {
             Directory.CreateDirectory(Dir);
             var d = new Dictionary<string, string> { ["kind"] = kind, ["name"] = name, ["code"] = code, ["text"] = text };
             if (wav.Length > 0) d["wav"] = wav;
+            if (src.Length > 0) d["src"] = src;
             File.AppendAllText(System.IO.Path.Combine(Dir, "code_replies.jsonl"), JsonSerializer.Serialize(d) + "\n");
         }
         catch (Exception) { }
