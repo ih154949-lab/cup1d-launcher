@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -122,6 +123,29 @@ public sealed class Voice : IDisposable
             tts.SpeakAsync(text);
         }
         catch (Exception) { }
+    }
+
+    private int sayCount;
+
+    /// <summary>Makes Cupid's answer as a small sound file the game can play (and send to the room).</summary>
+    public string SayToFile(string text, string dir)
+    {
+        try
+        {
+            Directory.CreateDirectory(dir);
+            // Clean up older answers.
+            foreach (string old in Directory.GetFiles(dir, "cupid_say_*.wav"))
+                try { if (File.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddMinutes(-2)) File.Delete(old); } catch (Exception) { }
+            string path = Path.Combine(dir, "cupid_say_" + DateTime.UtcNow.Ticks + "_" + (++sayCount) + ".wav");
+            using (var s = new SpeechSynthesizer())
+            {
+                s.SetOutputToWaveFile(path, new System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, System.Speech.AudioFormat.AudioBitsPerSample.Sixteen, System.Speech.AudioFormat.AudioChannel.Mono));
+                s.Speak(text);
+                s.SetOutputToNull();
+            }
+            return path;
+        }
+        catch (Exception) { return ""; }
     }
 
     public void Stop()

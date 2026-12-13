@@ -461,7 +461,7 @@ public partial class MainWindow : Window
         {
             string st = friendStatus.TryGetValue(f.Code, out var s) ? s.status : "offline";
             if (st != "playing" && st != "online") st = "offline";
-            return new FriendView { Code = f.Code, Name = f.Name.Length > 0 ? f.Name : "Friend", Status = st, LastSeen = f.LastSeen, Hidden = settings.HideCodes, Unread = ChatStore.Unread(f.Code) };
+            return new FriendView { Code = f.Code, Name = f.Shown, RealName = f.Nick.Trim().Length > 0 && f.Name.Length > 0 ? f.Name : "", Status = st, LastSeen = f.LastSeen, Hidden = settings.HideCodes, Unread = ChatStore.Unread(f.Code) };
         }).OrderBy(v => v.Status == "playing" ? 0 : v.Status == "online" ? 1 : 2).ThenBy(v => v.Name).ToList();
         FriendList.ItemsSource = views;
         NoFriends.Visibility = views.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -532,6 +532,45 @@ public partial class MainWindow : Window
         ShowFriends();
     }
 
+    private void Nick_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as FrameworkElement)?.DataContext is not FriendView v) return;
+        FriendEntry? f = settings.Friends.FirstOrDefault(x => x.Code == v.Code);
+        if (f == null) return;
+        string? nick = AskText("Nickname", "Nickname for " + (f.Name.Length > 0 ? f.Name : "this friend") + " (only you see it; leave empty to remove):", f.Nick);
+        if (nick == null) return;
+        nick = nick.Trim();
+        if (nick.Length > 20) nick = nick.Substring(0, 20);
+        f.Nick = nick;
+        settings.Save();
+        ShowFriends();
+        if (chatWith == f.Code) ShowChat();
+        SetupVoice();   // so "hey cupid, text <nickname>" works
+    }
+
+    /// <summary>Small text box window. Returns null when cancelled.</summary>
+    private string? AskText(string title, string prompt, string start)
+    {
+        var box = new TextBox { Text = start, Margin = new Thickness(0, 10, 0, 14), Padding = new Thickness(6, 4, 6, 4), FontSize = 14 };
+        var ok = new Button { Content = "Save", Style = (Style)FindResource("AccentBtn"), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = "Cancel", Style = (Style)FindResource("Btn"), IsCancel = true };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(ok); buttons.Children.Add(cancel);
+        var panel = new StackPanel { Margin = new Thickness(18) };
+        panel.Children.Add(new TextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("Text") });
+        panel.Children.Add(box);
+        panel.Children.Add(buttons);
+        var w = new Window
+        {
+            Title = title, Owner = this, Content = panel, Width = 380, SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
+            Background = (Brush)FindResource("Bg"), ShowInTaskbar = false,
+        };
+        ok.Click += (_, _) => w.DialogResult = true;
+        w.Loaded += (_, _) => { box.Focus(); box.SelectAll(); };
+        return w.ShowDialog() == true ? box.Text : null;
+    }
+
     private async void RefreshFriends_Click(object s, RoutedEventArgs e) => await FriendsTick(true);
 
     // ---------- texting ----------
@@ -567,7 +606,7 @@ public partial class MainWindow : Window
         bool mine = m.Value.from == settings.FriendCode;
         bool isNew = ChatStore.Add(who.code, new ChatMsg { Mine = mine, Text = m.Value.text, Time = m.Value.time > 0 ? m.Value.time : time });
         if (!isNew || mine) return;
-        string name = settings.Friends.FirstOrDefault(f => f.Code == who.code)?.Name ?? m.Value.name;
+        string name = settings.Friends.FirstOrDefault(f => f.Code == who.code)?.Shown ?? m.Value.name;
         lastTexter = who.code;
         if (chatWith == who.code && ChatBox.Visibility == Visibility.Visible && IsActive) ChatStore.MarkRead(who.code);
         else if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - time < 120)
@@ -598,10 +637,10 @@ public partial class MainWindow : Window
         if (chatWith.Length == 0) return;
         FriendEntry? f = settings.Friends.FirstOrDefault(x => x.Code == chatWith);
         if (f == null) { ChatBox.Visibility = Visibility.Collapsed; return; }
-        ChatTitle.Text = "💬  " + (f.Name.Length > 0 ? f.Name : "Friend");
+        ChatTitle.Text = "💬  " + f.Shown;
         ChatList.ItemsSource = ChatStore.With(chatWith).ToList();
         ChatNote.Text = f.PubKey.Length == 0
-            ? "You can text " + (f.Name.Length > 0 ? f.Name : "them") + " once they open the newest cup1d launcher (it sets up a private chat)."
+            ? "You can text " + f.Shown + " once they open the newest cup1d launcher (it sets up a private chat)."
             : "Only you two can read this chat. Messages wait online for up to 12 hours if they're offline.";
         ChatScroll.ScrollToEnd();
     }
@@ -624,7 +663,7 @@ public partial class MainWindow : Window
     private async Task<string> SendTextTo(FriendEntry f, string text)
     {
         var p = Chat.Pair(settings, f.PubKey);
-        if (p == null) return "Can't text " + (f.Name.Length > 0 ? f.Name : "them") + " yet: they need to open the newest cup1d launcher first.";
+        if (p == null) return "Can't text " + f.Shown + " yet: they need to open the newest cup1d launcher first.";
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         ChatStore.Add(f.Code, new ChatMsg { Mine = true, Text = text, Time = now });
         ShowChat();
@@ -649,7 +688,7 @@ public partial class MainWindow : Window
             sendTimer.Tick += async (_, _) => await SendPending();
             Closing += (_, _) => voice.Dispose();
         }
-        if (settings.VoiceOn) voice.Start(settings.Friends.Select(f => f.Name)); else voice.Stop();
+        if (settings.VoiceOn) voice.Start(settings.Friends.SelectMany(f => new[] { f.Name, f.Nick }).Where(n => n.Trim().Length > 0)); else voice.Stop();
         VoiceStatus.Text = voice.Status;
     }
 
@@ -662,15 +701,26 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Cupid answers out loud and in front of you in game.</summary>
-    private void Reply(string text)
+    private async void Reply(string text)
     {
-        voice.Say(text);
-        GameLink.Reply("say", "Cupid", "", text);
+        if (IsGameRunning())
+        {
+            // In game: the voice comes out of your gorilla, so the bunnii players near you hear Cupid too.
+            string wav = await Task.Run(() => voice.SayToFile(text, GameLink.Dir));
+            GameLink.Reply("say", "Cupid", "", text, wav);
+            if (wav.Length == 0) voice.Say(text);
+        }
+        else
+        {
+            voice.Say(text);
+            GameLink.Reply("say", "Cupid", "", text);
+        }
     }
 
     private async Task OnVoice(VoiceCommand c)
     {
-        FriendEntry? Find(string spoken) => settings.Friends.FirstOrDefault(f => Voice.Spoken(f.Name) == spoken);
+        FriendEntry? Find(string spoken) => settings.Friends.FirstOrDefault(f => Voice.Spoken(f.Nick) == spoken)
+                                            ?? settings.Friends.FirstOrDefault(f => Voice.Spoken(f.Name) == spoken);
         switch (c.Kind)
         {
             case "text":
@@ -678,10 +728,10 @@ public partial class MainWindow : Window
             {
                 FriendEntry? f = c.Kind == "text" ? Find(c.Name) : settings.Friends.FirstOrDefault(x => x.Code == lastTexter);
                 if (f == null) { Reply(c.Kind == "reply" ? "Nobody has texted you yet." : "I don't know who that is."); return; }
-                if (f.PubKey.Length == 0) { Reply((f.Name.Length > 0 ? f.Name : "They") + " needs the newest launcher before you can text them."); return; }
+                if (f.PubKey.Length == 0) { Reply(f.Shown + " needs the newest launcher before you can text them."); return; }
                 pendingText = (f, c.Text);
                 sendTimer.Stop(); sendTimer.Start();
-                Reply("Texting " + f.Name + ": " + c.Text + ". Say hey cupid cancel to stop.");
+                Reply("Texting " + f.Shown + ": " + c.Text + ". Say hey cupid cancel to stop.");
                 break;
             }
             case "cancel":
@@ -695,7 +745,7 @@ public partial class MainWindow : Window
                     int n = ChatStore.Unread(f.Code);
                     if (n == 0) continue;
                     foreach (ChatMsg m in ChatStore.With(f.Code).Where(x => !x.Mine).TakeLast(Math.Min(n, 3)))
-                        lines.Add(f.Name + " says " + m.Text);
+                        lines.Add(f.Shown + " says " + m.Text);
                     ChatStore.MarkRead(f.Code);
                 }
                 Reply(lines.Count == 0 ? "No new texts." : string.Join(". ", lines));
@@ -705,7 +755,7 @@ public partial class MainWindow : Window
             case "online":
             {
                 var on = settings.Friends.Where(f => friendStatus.TryGetValue(f.Code, out var st) && (st.status == "online" || st.status == "playing"))
-                                         .Select(f => f.Name + (friendStatus[f.Code].status == "playing" ? " is playing" : " is online")).ToList();
+                                         .Select(f => f.Shown + (friendStatus[f.Code].status == "playing" ? " is playing" : " is online")).ToList();
                 Reply(on.Count == 0 ? "None of your friends are on right now." : string.Join(", ", on) + ".");
                 break;
             }
@@ -727,7 +777,7 @@ public partial class MainWindow : Window
         var (f, text) = pendingText.Value;
         pendingText = null;
         string err = await SendTextTo(f, text);
-        Reply(err.Length == 0 ? "Sent to " + f.Name + "." : err);
+        Reply(err.Length == 0 ? "Sent to " + f.Shown + "." : err);
     }
 
     // ---------- credits ----------

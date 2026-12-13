@@ -689,6 +689,9 @@ public sealed class FriendEntry
     public string Name { get; set; } = "";
     public long LastSeen { get; set; }      // unix seconds, 0 = never
     public string PubKey { get; set; } = "";   // their public chat key (comes with their online status)
+    public string Nick { get; set; } = "";     // your own nickname for them (only you see it)
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Shown => Nick.Trim().Length > 0 ? Nick.Trim() : Name.Length > 0 ? Name : "Friend";
 }
 
 /// <summary>A friend on the Friends page.</summary>
@@ -696,6 +699,8 @@ public sealed class FriendView
 {
     public string Code { get; init; } = "";
     public string Name { get; init; } = "";
+    public string RealName { get; init; } = "";        // their own name, shown small when you gave them a nickname
+    public string RealNameText => RealName.Length > 0 ? "  (" + RealName + ")" : "";
     public string Status { get; init; } = "offline";   // playing / online / offline
     public long LastSeen { get; init; }
     public bool Hidden { get; init; }
@@ -918,13 +923,14 @@ public static class GameLink
     }
 
     /// <summary>Tell the game how a code ask went (it shows it in front of you).</summary>
-    public static void Reply(string kind, string name, string code, string text = "")
+    public static void Reply(string kind, string name, string code, string text = "", string wav = "")
     {
         try
         {
             Directory.CreateDirectory(Dir);
-            File.AppendAllText(System.IO.Path.Combine(Dir, "code_replies.jsonl"),
-                JsonSerializer.Serialize(new Dictionary<string, string> { ["kind"] = kind, ["name"] = name, ["code"] = code, ["text"] = text }) + "\n");
+            var d = new Dictionary<string, string> { ["kind"] = kind, ["name"] = name, ["code"] = code, ["text"] = text };
+            if (wav.Length > 0) d["wav"] = wav;
+            File.AppendAllText(System.IO.Path.Combine(Dir, "code_replies.jsonl"), JsonSerializer.Serialize(d) + "\n");
         }
         catch (Exception) { }
     }

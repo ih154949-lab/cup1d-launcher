@@ -506,9 +506,10 @@
                                         <DockPanel>
                                             <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Remove" Click="RemoveFriend_Click" VerticalAlignment="Center"/>
                                             <Button DockPanel.Dock="Right" Style="{StaticResource AccentBtn}" Content="{Binding ChatText}" Click="Chat_Click" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="✎" ToolTip="Give them a nickname (only you see it)" Click="Nick_Click" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                             <Ellipse DockPanel.Dock="Left" Width="12" Height="12" Fill="{Binding DotBrush}" Margin="2,0,14,0" VerticalAlignment="Center"/>
                                             <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"/>
+                                                <TextBlock FontSize="14"><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="{Binding RealNameText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource Muted}"/></TextBlock>
                                                 <TextBlock FontSize="12" Cursor="Hand" MouseLeftButtonUp="ToggleCodes_Click" ToolTip="Click to hide / show friend codes">
                                                     <Run Text="{Binding StatusText, Mode=OneWay}" Foreground="{Binding DotBrush}"/><Run Text="{Binding CodeText, Mode=OneWay}" Foreground="{StaticResource Muted}"/>
                                                 </TextBlock>
