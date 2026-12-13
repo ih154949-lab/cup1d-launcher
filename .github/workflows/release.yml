@@ -21,7 +21,12 @@ jobs:
           dotnet-version: '9.0.x'
 
       - name: Build the exe
-        run: dotnet publish cup1d.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:UpdateRepo=${{ github.repository }} -o out
+        shell: pwsh
+        run: |
+          # The release tag (v1.2.3) becomes the launcher's version, so older launchers know to update.
+          $v = "${{ github.event.release.tag_name }}".TrimStart('v', 'V')
+          if (-not ($v -as [version])) { $v = "1.0.0" }
+          dotnet publish cup1d.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:UpdateRepo=${{ github.repository }} -p:Version=$v -o out
 
       - name: Name it
         shell: pwsh
