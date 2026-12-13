@@ -364,7 +364,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer friendTimer = new() { Interval = TimeSpan.FromSeconds(15) };
     private readonly DispatcherTimer askTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly List<CodeAskView> asks = new();
-    private Dictionary<string, (string status, string name, long time)> friendStatus = new();
+    private Dictionary<string, (string status, string name, long time, string key)> friendStatus = new();
     private readonly List<FriendRequest> requests = new();
     private readonly HashSet<string> dismissed = new();
     private int friendTicks;
@@ -379,13 +379,17 @@ public partial class MainWindow : Window
         friendTimer.Tick += async (_, _) => await FriendsTick(false);
         friendTimer.Start();
         GameLink.WriteMe(settings.FriendCode, MyName());
+        Chat.EnsureKey(settings);
+        try { VersionText.Text = "Version " + (typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0.0"); } catch (Exception) { }
+        RestartChat();
         askTimer.Tick += (_, _) => CheckAsks();
         askTimer.Start();
         Loaded += async (_, _) => await FriendsTick(true);
         Closing += (_, _) =>
         {
             string code = settings.FriendCode, name = MyName();
-            try { Task.Run(() => Friends.SendStatus(code, name, "offline")).Wait(2000); } catch (Exception) { }
+            string pub = Chat.PublicKey(settings);
+            try { Task.Run(() => Friends.SendStatus(code, name, "offline", pub)).Wait(2000); } catch (Exception) { }
         };
         ShowFriends();
     }
@@ -403,7 +407,7 @@ public partial class MainWindow : Window
             // Tell friends we're here: every minute, or right away when it changes.
             if (now || mine != lastSent || friendTicks % 4 == 0)
             {
-                try { await Friends.SendStatus(settings.FriendCode, MyName(), mine); lastSent = mine; } catch (Exception) { }
+                try { await Friends.SendStatus(settings.FriendCode, MyName(), mine, Chat.PublicKey(settings)); lastSent = mine; } catch (Exception) { }
             }
             MyStatus.Text = mine == "playing" ? "● You're playing" : "● You're online";
             try { friendStatus = await Friends.Statuses(settings.Friends.Select(f => f.Code)); } catch (Exception) { }
@@ -414,6 +418,7 @@ public partial class MainWindow : Window
                 {
                     if (st.status != "offline" && f.LastSeen < st.time) { f.LastSeen = st.time; changed = true; }
                     if (st.name.Length > 0 && st.name != f.Name) { f.Name = st.name.Length > 20 ? st.name.Substring(0, 20) : st.name; changed = true; }
+                    if (st.key.Length > 0 && st.key != f.PubKey) { f.PubKey = st.key; changed = true; keysChanged = true; }
                 }
             // Friend requests and code answers: every tick.
             {
@@ -441,7 +446,9 @@ public partial class MainWindow : Window
                 catch (Exception) { }
             }
             if (changed) settings.Save();
+            if (keysChanged) { keysChanged = false; RestartChat(); }
             ShowFriends();
+            ShowChat();
         }
         finally { friendBusy = false; }
     }
@@ -452,7 +459,7 @@ public partial class MainWindow : Window
         {
             string st = friendStatus.TryGetValue(f.Code, out var s) ? s.status : "offline";
             if (st != "playing" && st != "online") st = "offline";
-            return new FriendView { Code = f.Code, Name = f.Name.Length > 0 ? f.Name : "Friend", Status = st, LastSeen = f.LastSeen, Hidden = settings.HideCodes };
+            return new FriendView { Code = f.Code, Name = f.Name.Length > 0 ? f.Name : "Friend", Status = st, LastSeen = f.LastSeen, Hidden = settings.HideCodes, Unread = ChatStore.Unread(f.Code) };
         }).OrderBy(v => v.Status == "playing" ? 0 : v.Status == "online" ? 1 : 2).ThenBy(v => v.Name).ToList();
         FriendList.ItemsSource = views;
         NoFriends.Visibility = views.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -518,10 +525,109 @@ public partial class MainWindow : Window
         if (MessageBox.Show("Remove " + v.Name + " from your friends?", "cup1d", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         settings.Friends.RemoveAll(f => f.Code == v.Code);
         settings.Save();
+        if (chatWith == v.Code) { chatWith = ""; ChatBox.Visibility = Visibility.Collapsed; }
+        RestartChat();
         ShowFriends();
     }
 
     private async void RefreshFriends_Click(object s, RoutedEventArgs e) => await FriendsTick(true);
+
+    // ---------- texting ----------
+    private bool keysChanged;
+    private string chatWith = "";
+    private System.Threading.CancellationTokenSource? chatStop;
+    private readonly Dictionary<string, (string code, byte[] key)> chatTopics = new();
+
+    /// <summary>(Re)starts listening on every friend's private chat topic.</summary>
+    private void RestartChat()
+    {
+        chatStop?.Cancel();
+        chatTopics.Clear();
+        foreach (FriendEntry f in settings.Friends)
+        {
+            var p = Chat.Pair(settings, f.PubKey);
+            if (p != null) chatTopics[p.Value.topic] = (f.Code, p.Value.key);
+        }
+        if (chatTopics.Count == 0) return;
+        chatStop = new System.Threading.CancellationTokenSource();
+        var token = chatStop.Token;
+        long since = settings.ChatSince > 0 ? settings.ChatSince : 0;
+        _ = Task.Run(() => Chat.Listen(chatTopics.Keys.ToList(), since, (topic, msg, time) =>
+            Dispatcher.BeginInvoke(() => GotChat(topic, msg, time)), token));
+    }
+
+    private void GotChat(string topic, string msg, long time)
+    {
+        if (!chatTopics.TryGetValue(topic, out var who)) return;
+        var m = Chat.Open(msg, who.key);
+        if (m == null) return;
+        if (time > settings.ChatSince) { settings.ChatSince = time; settings.Save(); }
+        bool mine = m.Value.from == settings.FriendCode;
+        bool isNew = ChatStore.Add(who.code, new ChatMsg { Mine = mine, Text = m.Value.text, Time = m.Value.time > 0 ? m.Value.time : time });
+        if (!isNew || mine) return;
+        string name = settings.Friends.FirstOrDefault(f => f.Code == who.code)?.Name ?? m.Value.name;
+        if (chatWith == who.code && ChatBox.Visibility == Visibility.Visible && IsActive) ChatStore.MarkRead(who.code);
+        else if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - time < 120)
+            GameLink.Reply("msg", name.Length > 0 ? name : "Friend", "", m.Value.text);   // shows in game too
+        ShowChat();
+        ShowFriends();
+    }
+
+    private void Chat_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as FrameworkElement)?.DataContext is not FriendView v) return;
+        chatWith = v.Code;
+        ChatBox.Visibility = Visibility.Visible;
+        ChatStore.MarkRead(v.Code);
+        ShowChat();
+        ShowFriends();
+        ChatInput.Focus();
+    }
+
+    private void CloseChat_Click(object s, RoutedEventArgs e)
+    {
+        ChatBox.Visibility = Visibility.Collapsed;
+        chatWith = "";
+    }
+
+    private void ShowChat()
+    {
+        if (chatWith.Length == 0) return;
+        FriendEntry? f = settings.Friends.FirstOrDefault(x => x.Code == chatWith);
+        if (f == null) { ChatBox.Visibility = Visibility.Collapsed; return; }
+        ChatTitle.Text = "💬  " + (f.Name.Length > 0 ? f.Name : "Friend");
+        ChatList.ItemsSource = ChatStore.With(chatWith).ToList();
+        ChatNote.Text = f.PubKey.Length == 0
+            ? "You can text " + (f.Name.Length > 0 ? f.Name : "them") + " once they open the newest cup1d launcher (it sets up a private chat)."
+            : "Only you two can read this chat. Messages wait online for up to 12 hours if they're offline.";
+        ChatScroll.ScrollToEnd();
+    }
+
+    private async void SendChat_Click(object s, RoutedEventArgs e) => await SendChat();
+    private async void ChatInput_Key(object s, KeyEventArgs e) { if (e.Key == Key.Enter) await SendChat(); }
+
+    private async Task SendChat()
+    {
+        string text = ChatInput.Text.Trim();
+        if (text.Length == 0 || chatWith.Length == 0) return;
+        FriendEntry? f = settings.Friends.FirstOrDefault(x => x.Code == chatWith);
+        var p = f == null ? null : Chat.Pair(settings, f.PubKey);
+        if (p == null) { ChatNote.Text = "Can't text them yet: they need to open the newest cup1d launcher first."; return; }
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        ChatInput.Text = "";
+        ChatStore.Add(chatWith, new ChatMsg { Mine = true, Text = text, Time = now });
+        ShowChat();
+        try { await Chat.Send(p.Value.topic, p.Value.key, settings.FriendCode, MyName(), text, now); }
+        catch (Exception) { ChatNote.Text = "Couldn't send that one (no internet?). Try again."; }
+    }
+
+    // ---------- credits ----------
+    private async void CreditAdd_Click(object s, RoutedEventArgs e)
+    {
+        string[] t = (((FrameworkElement)s).Tag as string ?? "").Split('|');
+        NavFriends.IsChecked = true;
+        await AddFriend(t[0], t.Length > 1 ? t[1] : "");
+    }
 
     // ---------- "can I have your friend code?" from the game ----------
     private void CheckAsks()

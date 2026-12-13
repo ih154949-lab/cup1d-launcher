@@ -466,6 +466,34 @@
                             <TextBlock Style="{StaticResource H}" x:Name="FriendsHeader" Text="FRIENDS" Margin="0" VerticalAlignment="Center"/>
                             <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource Btn}" Content="⟳  Refresh" Click="RefreshFriends_Click" Padding="10,4"/>
                         </DockPanel>
+                        <Border x:Name="ChatBox" Visibility="Collapsed" Background="{StaticResource Card}" CornerRadius="12" Padding="14" Margin="0,4,0,10"
+                                BorderBrush="{StaticResource Accent}" BorderThickness="1">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Close" Click="CloseChat_Click"/>
+                                    <TextBlock x:Name="ChatTitle" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource AccentBtn}" Content="Send" Click="SendChat_Click" Margin="8,0,0,0"/>
+                                    <TextBox x:Name="ChatInput" MaxLength="300" KeyDown="ChatInput_Key"/>
+                                </DockPanel>
+                                <TextBlock x:Name="ChatNote" DockPanel.Dock="Bottom" FontSize="11" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                <ScrollViewer x:Name="ChatScroll" Height="260" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl x:Name="ChatList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border HorizontalAlignment="{Binding Side}" Background="{Binding Bubble}" CornerRadius="10" Padding="10,6" Margin="0,0,6,6" MaxWidth="440">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="13"/>
+                                                        <TextBlock Text="{Binding When}" FontSize="10" Foreground="#B0FFFFFF" HorizontalAlignment="Right" Margin="0,2,0,0"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Border>
                         <TextBlock x:Name="NoFriends" Text="No friends yet. Add a friend code above." FontSize="12" Foreground="{StaticResource Muted}"/>
                         <ItemsControl x:Name="FriendList">
                             <ItemsControl.ItemTemplate>
@@ -473,6 +501,7 @@
                                     <Border Background="{StaticResource Card}" CornerRadius="10" Padding="14,10" Margin="0,0,0,8">
                                         <DockPanel>
                                             <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Remove" Click="RemoveFriend_Click" VerticalAlignment="Center"/>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource AccentBtn}" Content="{Binding ChatText}" Click="Chat_Click" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                             <Ellipse DockPanel.Dock="Left" Width="12" Height="12" Fill="{Binding DotBrush}" Margin="2,0,14,0" VerticalAlignment="Center"/>
                                             <StackPanel VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"/>
@@ -550,6 +579,35 @@
                         <WrapPanel x:Name="BgPresets"/>
                         <Border x:Name="BgPreview" Height="54" CornerRadius="10" Margin="0,12,0,0" BorderBrush="{StaticResource Line}" BorderThickness="1"/>
                         <Button Style="{StaticResource Btn}" Content="Back to the default" Click="BgReset_Click" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+
+                        <TextBlock Text="Credits" FontSize="16" FontWeight="SemiBold" Margin="0,26,0,0"/>
+                        <Border Background="{StaticResource Card}" CornerRadius="12" Padding="18" Margin="0,8,0,0">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Source="app.png" Width="48" Height="48" Margin="0,0,14,0"/>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="cup1d Launcher + bunnii" FontSize="16" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="VersionText" FontSize="11" Foreground="{StaticResource Muted}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                                <TextBlock Text="OWNERS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,16,0,6"/>
+                                <DockPanel Margin="0,0,0,6">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="＋ Add friend" Tag="MVP6N6A5|cup1d" Click="CreditAdd_Click" Padding="10,4"/>
+                                    <TextBlock VerticalAlignment="Center" FontSize="14"><Run Text="cup1d" FontWeight="SemiBold"/><Run Text="   Owner" Foreground="{StaticResource Accent}"/></TextBlock>
+                                </DockPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="＋ Add friend" Tag="XR22YTLD|treedf" Click="CreditAdd_Click" Padding="10,4"/>
+                                    <TextBlock VerticalAlignment="Center" FontSize="14"><Run Text="treedf" FontWeight="SemiBold"/><Run Text="   Owner" Foreground="{StaticResource Accent}"/></TextBlock>
+                                </DockPanel>
+                                <Border Background="#2A1E26" CornerRadius="8" Padding="12,9" Margin="0,16,0,0">
+                                    <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="#F3B6D8"
+                                               Text="Made with AI: the cup1d Launcher, bunnii, the logo and the art were made with Claude, an AI by Anthropic, working with cup1d."/>
+                                </Border>
+                                <TextBlock FontSize="12" Foreground="{StaticResource Muted}" Margin="0,16,0,0" FontFamily="Consolas">
+                                    <Run Text="Friend codes:  cup1d  MVP6-N6A5   ·   treedf  XR22-YTLD"/>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
 
                         <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
                             <Button Style="{StaticResource Btn}" Content="Open game folder" Click="OpenGame_Click"/>

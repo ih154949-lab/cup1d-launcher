@@ -81,7 +81,9 @@ public sealed class Settings
     public string FriendName { get; set; } = "";                     // what friends see
     public bool HideCodes { get; set; }                              // hide friend codes on screen (yours and your friends')
     public List<FriendEntry> Friends { get; set; } = new();
-    public long InboxSince { get; set; }                             // last friend-request check (unix seconds)              // 1-3 hex colors; empty = default
+    public long InboxSince { get; set; }                             // last friend-request check (unix seconds)
+    public string ChatKey { get; set; } = "";                        // your private chat key (never leaves this PC)
+    public long ChatSince { get; set; }                              // newest chat message seen (unix seconds)              // 1-3 hex colors; empty = default
     public bool BgSideways { get; set; }                             // false = top to bottom, true = side to side               // your Thunderstore team name (your posts get a Delete button)
     public List<string> MyPosts { get; set; } = new();               // mod names you built a post for on this PC
     public List<string> HiddenPosts { get; set; } = new();           // posts you deleted (hidden here right away)
@@ -685,6 +687,7 @@ public sealed class FriendEntry
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
     public long LastSeen { get; set; }      // unix seconds, 0 = never
+    public string PubKey { get; set; } = "";   // their public chat key (comes with their online status)
 }
 
 /// <summary>A friend on the Friends page.</summary>
@@ -695,6 +698,8 @@ public sealed class FriendView
     public string Status { get; init; } = "offline";   // playing / online / offline
     public long LastSeen { get; init; }
     public bool Hidden { get; init; }
+    public int Unread { get; init; }
+    public string ChatText => Unread > 0 ? "💬 " + Unread + " new" : "💬 Text";
     public string CodeText => "   ·   " + (Hidden ? "••••-••••" : Friends.Pretty(Code));
     public string StatusText => Status switch
     {
@@ -768,8 +773,8 @@ public static class Friends
         using var r = await http.PostAsync(Server + topic, content);
     }
 
-    public static Task SendStatus(string myCode, string name, string status) =>
-        Post(Presence(myCode), new Dictionary<string, string> { ["n"] = name, ["s"] = status, ["c"] = myCode });
+    public static Task SendStatus(string myCode, string name, string status, string pubKey) =>
+        Post(Presence(myCode), new Dictionary<string, string> { ["n"] = name, ["s"] = status, ["c"] = myCode, ["k"] = pubKey });
 
     public static Task SendAdd(string toCode, string myCode, string name) =>
         Post(Inbox(toCode), new Dictionary<string, string> { ["t"] = "add", ["n"] = name, ["c"] = myCode });
@@ -781,9 +786,9 @@ public static class Friends
         Post(Inbox(toCode), new Dictionary<string, string> { ["t"] = "no", ["n"] = name });
 
     /// <summary>Newest status per friend code from the last few minutes: code -> (status, name, time).</summary>
-    public static async Task<Dictionary<string, (string status, string name, long time)>> Statuses(IEnumerable<string> codes)
+    public static async Task<Dictionary<string, (string status, string name, long time, string key)>> Statuses(IEnumerable<string> codes)
     {
-        var result = new Dictionary<string, (string, string, long)>();
+        var result = new Dictionary<string, (string, string, long, string)>();
         var list = codes.Where(c => c.Length == 8).Distinct().ToList();
         if (list.Count == 0) return result;
         foreach (var chunk in list.Select((c, i) => (c, i)).GroupBy(x => x.i / 20))
@@ -798,7 +803,8 @@ public static class Friends
                     if (Presence(code) != topic) continue;   // only trust what matches the topic
                     string st = d.RootElement.TryGetProperty("s", out var s2) ? s2.GetString() ?? "" : "";
                     string nm = d.RootElement.TryGetProperty("n", out var n) ? n.GetString() ?? "" : "";
-                    if (!result.TryGetValue(code, out var old) || time >= old.Item3) result[code] = (st, nm, time);
+                    string key = d.RootElement.TryGetProperty("k", out var k) ? k.GetString() ?? "" : "";
+                    if (!result.TryGetValue(code, out var old) || time >= old.Item3) result[code] = (st, nm, time, key);
                 }
                 catch (Exception) { }
             }
@@ -911,14 +917,189 @@ public static class GameLink
     }
 
     /// <summary>Tell the game how a code ask went (it shows it in front of you).</summary>
-    public static void Reply(string kind, string name, string code)
+    public static void Reply(string kind, string name, string code, string text = "")
     {
         try
         {
             Directory.CreateDirectory(Dir);
             File.AppendAllText(System.IO.Path.Combine(Dir, "code_replies.jsonl"),
-                JsonSerializer.Serialize(new Dictionary<string, string> { ["kind"] = kind, ["name"] = name, ["code"] = code }) + "\n");
+                JsonSerializer.Serialize(new Dictionary<string, string> { ["kind"] = kind, ["name"] = name, ["code"] = code, ["text"] = text }) + "\n");
         }
         catch (Exception) { }
+    }
+}
+
+
+// ======================= texting friends =======================
+
+/// <summary>One chat message (saved on this PC in %APPDATA%\cup1d\chats.json).</summary>
+public sealed class ChatMsg
+{
+    public bool Mine { get; set; }
+    public string Text { get; set; } = "";
+    public long Time { get; set; }
+    public HorizontalAlignment Side => Mine ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+    public Brush Bubble => Mine ? new SolidColorBrush(Color.FromRgb(0x8A, 0x3D, 0x74)) : new SolidColorBrush(Color.FromRgb(0x2C, 0x2B, 0x35));
+    public string When => DateTimeOffset.FromUnixTimeSeconds(Time).ToLocalTime().ToString("MMM d, h:mm tt");
+}
+
+public static class ChatStore
+{
+    private static string FilePath => System.IO.Path.Combine(GameLink.Dir, "chats.json");
+    public static Dictionary<string, List<ChatMsg>> All = Load();
+    public static Dictionary<string, long> Read = new();
+
+    private static Dictionary<string, List<ChatMsg>> Load()
+    {
+        try { if (File.Exists(FilePath)) return JsonSerializer.Deserialize<Dictionary<string, List<ChatMsg>>>(File.ReadAllText(FilePath)) ?? new(); }
+        catch (Exception) { }
+        return new();
+    }
+
+    public static void Save()
+    {
+        try { Directory.CreateDirectory(GameLink.Dir); File.WriteAllText(FilePath, JsonSerializer.Serialize(All)); } catch (Exception) { }
+    }
+
+    public static List<ChatMsg> With(string code) => All.TryGetValue(code, out var l) ? l : new List<ChatMsg>();
+
+    /// <summary>Adds a message (skips repeats). true = it was new.</summary>
+    public static bool Add(string code, ChatMsg m)
+    {
+        if (!All.TryGetValue(code, out var l)) All[code] = l = new List<ChatMsg>();
+        if (l.Any(x => x.Time == m.Time && x.Text == m.Text && x.Mine == m.Mine)) return false;
+        l.Add(m);
+        l.Sort((a, b) => a.Time.CompareTo(b.Time));
+        if (l.Count > 300) l.RemoveRange(0, l.Count - 300);
+        Save();
+        return true;
+    }
+
+    public static int Unread(string code)
+    {
+        long r = Read.TryGetValue(code, out long t) ? t : long.MaxValue;   // first run: nothing counts as unread
+        if (r == long.MaxValue) { Read[code] = With(code).Count > 0 ? With(code).Max(x => x.Time) : 0; return 0; }
+        return With(code).Count(x => !x.Mine && x.Time > r);
+    }
+
+    public static void MarkRead(string code) => Read[code] = With(code).Count > 0 ? With(code).Max(x => x.Time) : 0;
+}
+
+/// <summary>
+/// Private chat between two friends: each launcher has a key pair; with the friend's public key (sent along with their
+/// online status) both work out the same secret. That secret picks a hidden ntfy topic for just the two of you and
+/// encrypts every message (AES-GCM), so nobody else - not even someone who knows your friend code - can read it.
+/// </summary>
+public static class Chat
+{
+    private const string Server = "https://ntfy.sh/";
+    private static readonly HttpClient http = new() { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+
+    public static string EnsureKey(Settings s)
+    {
+        if (s.ChatKey.Length == 0)
+        {
+            using var ec = System.Security.Cryptography.ECDiffieHellman.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+            s.ChatKey = Convert.ToBase64String(ec.ExportPkcs8PrivateKey());
+            s.Save();
+        }
+        return s.ChatKey;
+    }
+
+    public static string PublicKey(Settings s)
+    {
+        try
+        {
+            using var ec = System.Security.Cryptography.ECDiffieHellman.Create();
+            ec.ImportPkcs8PrivateKey(Convert.FromBase64String(EnsureKey(s)), out _);
+            return Convert.ToBase64String(ec.ExportSubjectPublicKeyInfo());
+        }
+        catch (Exception) { return ""; }
+    }
+
+    /// <summary>(topic, aes key) for you and a friend, or null if we don't have their key yet.</summary>
+    public static (string topic, byte[] key)? Pair(Settings s, string theirPub)
+    {
+        if (theirPub.Length == 0) return null;
+        try
+        {
+            using var me = System.Security.Cryptography.ECDiffieHellman.Create();
+            me.ImportPkcs8PrivateKey(Convert.FromBase64String(EnsureKey(s)), out _);
+            using var them = System.Security.Cryptography.ECDiffieHellman.Create();
+            them.ImportSubjectPublicKeyInfo(Convert.FromBase64String(theirPub), out _);
+            byte[] secret = me.DeriveKeyFromHash(them.PublicKey, System.Security.Cryptography.HashAlgorithmName.SHA256);
+            byte[] t = System.Security.Cryptography.SHA256.HashData(secret.Concat(Encoding.UTF8.GetBytes("cup1d-topic")).ToArray());
+            byte[] k = System.Security.Cryptography.SHA256.HashData(secret.Concat(Encoding.UTF8.GetBytes("cup1d-key")).ToArray());
+            return ("cup1d-c-" + Convert.ToHexString(t).Substring(0, 32).ToLowerInvariant(), k);
+        }
+        catch (Exception) { return null; }
+    }
+
+    public static async Task Send(string topic, byte[] key, string fromCode, string name, string text, long time)
+    {
+        string plain = JsonSerializer.Serialize(new Dictionary<string, object> { ["m"] = text, ["n"] = name, ["t"] = time });
+        byte[] nonce = System.Security.Cryptography.RandomNumberGenerator.GetBytes(12);
+        byte[] pt = Encoding.UTF8.GetBytes(plain), ct = new byte[pt.Length], tag = new byte[16];
+        using (var aes = new System.Security.Cryptography.AesGcm(key, 16)) aes.Encrypt(nonce, pt, ct, tag);
+        string body = JsonSerializer.Serialize(new Dictionary<string, string> { ["f"] = fromCode, ["x"] = Convert.ToBase64String(nonce.Concat(tag).Concat(ct).ToArray()) });
+        using var content = new StringContent(body, Encoding.UTF8, "text/plain");
+        using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var r = await http.PostAsync(Server + topic, content, cts.Token);
+        r.EnsureSuccessStatusCode();
+    }
+
+    /// <summary>Decrypts a message from a chat topic: (from code, name, text, time) or null.</summary>
+    public static (string from, string name, string text, long time)? Open(string message, byte[] key)
+    {
+        try
+        {
+            using JsonDocument d = JsonDocument.Parse(message);
+            string from = d.RootElement.GetProperty("f").GetString() ?? "";
+            byte[] all = Convert.FromBase64String(d.RootElement.GetProperty("x").GetString() ?? "");
+            if (all.Length < 29) return null;
+            byte[] nonce = all[..12], tag = all[12..28], ct = all[28..], pt = new byte[ct.Length];
+            using (var aes = new System.Security.Cryptography.AesGcm(key, 16)) aes.Decrypt(nonce, ct, tag, pt);
+            using JsonDocument p = JsonDocument.Parse(Encoding.UTF8.GetString(pt));
+            string text = p.RootElement.GetProperty("m").GetString() ?? "";
+            string name = p.RootElement.TryGetProperty("n", out var n) ? n.GetString() ?? "" : "";
+            long time = p.RootElement.TryGetProperty("t", out var t) ? t.GetInt64() : 0;
+            return (from, name.Length > 20 ? name[..20] : name, text.Length > 300 ? text[..300] : text, time);
+        }
+        catch (Exception) { return null; }   // not for us / tampered
+    }
+
+    /// <summary>Listens to all chat topics at once (live, no polling). Restart it when the friend list changes.</summary>
+    public static async Task Listen(IEnumerable<string> topics, long since, Action<string, string, long> got, System.Threading.CancellationToken stop)
+    {
+        string list = string.Join(",", topics.Distinct());
+        if (list.Length == 0) return;
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                string window = since > 0 ? since.ToString() : "12h";
+                using var req = new HttpRequestMessage(HttpMethod.Get, Server + list + "/json?since=" + window);
+                using var r = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, stop);
+                using var stream = await r.Content.ReadAsStreamAsync(stop);
+                using var reader = new StreamReader(stream);
+                while (!stop.IsCancellationRequested)
+                {
+                    string? line = await reader.ReadLineAsync(stop);
+                    if (line == null) break;
+                    try
+                    {
+                        using JsonDocument d = JsonDocument.Parse(line);
+                        if (d.RootElement.GetProperty("event").GetString() != "message") continue;
+                        long time = d.RootElement.GetProperty("time").GetInt64();
+                        since = Math.Max(since, time);
+                        got(d.RootElement.GetProperty("topic").GetString() ?? "", d.RootElement.GetProperty("message").GetString() ?? "", time);
+                    }
+                    catch (Exception) { }
+                }
+            }
+            catch (OperationCanceledException) { return; }
+            catch (Exception) { }
+            try { await Task.Delay(5000, stop); } catch (Exception) { return; }
+        }
     }
 }
