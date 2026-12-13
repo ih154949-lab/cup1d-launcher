@@ -594,6 +594,32 @@ public static class Updater
         catch (Exception) { return ""; }
     }
 
+    /// <summary>The launcher's own source folder (owner's PC only), or "".</summary>
+    public static string LauncherSourceDir()
+    {
+        string d = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "source", "repos", "cup1d_launcher");
+        return File.Exists(System.IO.Path.Combine(d, "build_launcher.bat")) && File.Exists(System.IO.Path.Combine(d, "cup1d.csproj")) ? d : "";
+    }
+
+    /// <summary>Owner's PC: did the launcher's code change since the installed launcher was built?</summary>
+    public static bool LauncherSourceChanged()
+    {
+        try
+        {
+            string src = LauncherSourceDir();
+            string exe = Environment.ProcessPath ?? "";
+            if (src.Length == 0 || !File.Exists(exe)) return false;
+            DateTime built = File.GetLastWriteTimeUtc(exe);
+            foreach (string f in Directory.EnumerateFiles(src, "*", SearchOption.TopDirectoryOnly))
+            {
+                string ext = System.IO.Path.GetExtension(f).ToLowerInvariant();
+                if (ext is ".cs" or ".xaml" or ".csproj" or ".png" or ".ico" && File.GetLastWriteTimeUtc(f) > built.AddSeconds(5)) return true;
+            }
+        }
+        catch (Exception) { }
+        return false;
+    }
+
     public static string SourceDir(Settings s)
     {
         if (s.SourceDir.Length > 0 && File.Exists(System.IO.Path.Combine(s.SourceDir, "build.bat"))) return s.SourceDir;

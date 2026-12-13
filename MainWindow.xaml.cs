@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         SetupBackground();
         SetupFriends();
         Loaded += async (_, _) => { ShowModState(); RefreshLocal(); await CheckLauncherUpdate(); };
+        Closing += OnClosingUpdate;
     }
 
     // ---------------- window chrome ----------------
@@ -251,7 +252,7 @@ public partial class MainWindow : Window
             var (state, _) = await Updater.CheckAsync(settings);
             ShowUpdateState(state);
             // Friends' launchers (no bunnii source on the PC): install new versions by themselves.
-            if (state == Updater.State.Available && Updater.SourceDir(settings).Length == 0 && !IsGameRunning())
+            if (state == Updater.State.Available && !IsGameRunning())
             {
                 checking = false;
                 await RunUpdate(true);
@@ -259,6 +260,39 @@ public partial class MainWindow : Window
         }
         catch (Exception) { ShowUpdateState(Updater.State.Unknown); }
         finally { checking = false; }
+    }
+
+    // ---------- updating when the launcher closes ----------
+    private bool closingDone;
+    private (string url, Version version)? pendingLauncher;
+
+    private async void OnClosingUpdate(object? s, System.ComponentModel.CancelEventArgs e)
+    {
+        if (closingDone) return;
+        try
+        {
+            // Owner's PC: launcher code changed -> rebuild it in the background after we close.
+            if (Updater.LauncherSourceChanged())
+            {
+                string dir = Updater.LauncherSourceDir();
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c timeout /t 2 /nobreak >nul & \"" + System.IO.Path.Combine(dir, "build_launcher.bat") + "\"")
+                { WorkingDirectory = dir, CreateNoWindow = true, UseShellExecute = false });
+                return;
+            }
+            if (Updater.SourceDir(settings).Length > 0) return;
+            // Friends: a newer launcher on GitHub -> install it now, so the next open is new.
+            e.Cancel = true;
+            closingDone = true;
+            Hide();
+            var newer = pendingLauncher ?? await Updater.NewerLauncherAsync();
+            if (newer != null && newer.Value.url.Length > 0)
+            {
+                string setup = await Updater.DownloadSetupAsync(newer.Value.url);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(setup, "--quiet") { UseShellExecute = true });
+            }
+        }
+        catch (Exception) { }
+        if (closingDone) Application.Current.Shutdown();
     }
 
     // The launcher itself: when a newer cup1d Launcher is on GitHub, get it and reinstall quietly.

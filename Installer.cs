@@ -32,6 +32,13 @@ public static class Installer
         {
             if (Has(args, "--uninstall")) { Uninstall(); return Mode.Exit; }
             if (Has(args, "--register")) { Register(); return Mode.Exit; }   // the build script, after copying the exe in
+            if (Has(args, "--quiet"))
+            {
+                // Updating while the launcher closes: install, don't reopen.
+                bool desk = File.Exists(DesktopLink) || !File.Exists(InstalledExe);
+                InstallFiles(me, new Progress<double>(), desk, true);
+                return Mode.Exit;
+            }
             if (Has(args, "--silent"))
             {
                 // The launcher updating itself: install quietly (keep the shortcuts it had), then reopen it.
