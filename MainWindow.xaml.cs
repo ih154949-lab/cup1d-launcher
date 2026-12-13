@@ -1,0 +1,773 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Navigation;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace Cup1d;
+
+public sealed class CatItem : INotifyPropertyChanged
+{
+    public string Name { get; init; } = "";
+    public int Count { get; init; }
+    public string Label => Name + "  (" + Count + ")";
+    private bool on;
+    public bool On { get => on; set { on = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(On))); } }
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
+public partial class MainWindow : Window
+{
+    private readonly Settings settings = Settings.Load();
+    private string? lastPost;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        if (string.IsNullOrEmpty(settings.GameDir) || !Directory.Exists(settings.GameDir))
+        {
+            settings.GameDir = Game.Find();
+            settings.Save();
+        }
+        ShowGameDir();
+        SetupBackground();
+        SetupFriends();
+        Loaded += (_, _) => { ShowModState(); RefreshLocal(); };
+    }
+
+    // ---------------- window chrome ----------------
+    private void Min_Click(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void Max_Click(object s, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    private void Close_Click(object s, RoutedEventArgs e) => Close();
+
+    private void Nav_Checked(object sender, RoutedEventArgs e)
+    {
+        if (BrowsePage == null) return;   // still loading the window
+        BrowsePage.Visibility = NavBrowse.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        InstalledPage.Visibility = NavInstalled.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        FeedPage.Visibility = NavFeed.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (NavFeed.IsChecked == true && !feedLoaded) _ = LoadFeed(true);
+        PostPage.Visibility = NavPost.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = NavSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        FriendsPage.Visibility = NavFriends.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (NavFriends.IsChecked == true) { ShowFriends(); _ = FriendsTick(true); }
+        if (NavInstalled.IsChecked == true) RefreshLocal();
+        if (NavSettings.IsChecked == true) ShowGameDir();
+        if (NavBrowse.IsChecked == true) { ShowModState(); RefreshLocal(); }
+    }
+
+    private void GoPost_Click(object s, RoutedEventArgs e) => NavPost.IsChecked = true;
+
+    // ---------------- people's posts ----------------
+    private bool feedLoaded, feedBusy;
+    private Dictionary<string, ModItem> feedAll = new();
+
+    private async Task LoadFeed(bool fromWeb)
+    {
+        if (feedBusy) return;
+        feedBusy = true;
+        FeedStatus.Text = "Loading posts...";
+        FeedStatus.Visibility = Visibility.Visible;
+        try
+        {
+            List<ModItem> all = await Store.LoadAsync(fromWeb);
+            feedAll = all.GroupBy(m => m.FullName).ToDictionary(g => g.Key, g => g.First());
+            List<ModItem> posts = all.Where(m => m.Description.Contains(Store.PostTag, StringComparison.OrdinalIgnoreCase)
+                                              && !settings.HiddenPosts.Contains(m.FullName))
+                                     .OrderByDescending(m => m.Updated).ToList();
+            foreach (ModItem m in posts)
+                m.Mine = (settings.ThunderstoreName.Length > 0 && string.Equals(m.Owner, settings.ThunderstoreName, StringComparison.OrdinalIgnoreCase))
+                         || settings.MyPosts.Contains(m.Name);
+            foreach (ModItem m in posts)
+                if (settings.Installed.TryGetValue(m.FullName, out string? v)) m.InstalledVersion = v;
+            FeedList.ItemsSource = posts;
+            feedLoaded = all.Count > 0;
+            if (all.Count == 0) FeedStatus.Text = "Couldn't load posts. Check your internet and press Refresh.";
+            else if (posts.Count == 0) FeedStatus.Text = "No posts yet. Be the first: press \"Post yours\".\nPosts show up here once Thunderstore has approved them.";
+            else FeedStatus.Visibility = Visibility.Collapsed;
+            FeedSub.Text = posts.Count == 1 ? "1 mod posted with the cup1d launcher." : posts.Count + " mods posted with the cup1d launcher.";
+        }
+        catch (Exception ex) { FeedStatus.Text = "Couldn't load posts: " + ex.Message; }
+        finally { feedBusy = false; }
+    }
+
+    private async void FeedRefresh_Click(object s, RoutedEventArgs e) => await LoadFeed(true);
+
+    // Your own post: Thunderstore keeps the files, so it's taken down there (Manage Package -> Deprecate, only the
+    // owner's account can). Deprecated mods are left out of People's posts for everyone; here it's hidden right away.
+    private async void FeedDelete_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as FrameworkElement)?.DataContext is not ModItem m) return;
+        var r = MessageBox.Show(
+            "Delete \"" + m.DisplayName + "\"?\n\n" +
+            "Your post lives on Thunderstore, so it's taken down there:\n" +
+            "1. Its page opens now. Sign in as " + m.Owner + ".\n" +
+            "2. Press \"Manage Package\", then \"Deprecate\".\n\n" +
+            "Then it disappears from People's posts for everyone. It's hidden on this PC right away.\n" +
+            "(Only the account that posted it can do this.)",
+            "cup1d", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+        if (r != MessageBoxResult.OK) return;
+        if (!settings.HiddenPosts.Contains(m.FullName)) settings.HiddenPosts.Add(m.FullName);
+        if (settings.ThunderstoreName.Length == 0) settings.ThunderstoreName = m.Owner;
+        settings.Save();
+        if (m.PackageUrl.Length > 0) Open(m.PackageUrl);
+        await LoadFeed(false);
+    }
+
+    private void SaveTsName_Click(object s, RoutedEventArgs e)
+    {
+        settings.ThunderstoreName = TsNameBox.Text.Trim();
+        settings.Save();
+        MessageBox.Show(settings.ThunderstoreName.Length > 0 ? "Saved. Your posts get a Delete button." : "Name removed.", "cup1d");
+        feedLoaded = false;
+    }
+
+    private void FeedPage_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as FrameworkElement)?.DataContext is ModItem m && m.PackageUrl.Length > 0) Open(m.PackageUrl);
+    }
+
+    private async void FeedGet_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as FrameworkElement)?.DataContext is not ModItem m || m.Busy) return;
+        if (!GameReady()) return;
+        if (IsGameRunning()) { MessageBox.Show("Close Gorilla Tag first.", "cup1d"); return; }
+        if (m.IsInstalled && m.InstalledVersion == m.Version)
+        {
+            if (MessageBox.Show("Remove " + m.DisplayName + " from your game?", "cup1d", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+            { Store.Uninstall(m, settings); }
+            return;
+        }
+        if (MessageBox.Show(m.DisplayName + " was posted by " + m.Owner + ".\n\nNobody checks posted mods, and a DLL can do anything on your PC. Only get it if you trust " + m.Owner + ".\n\nPut it in your game?",
+                            "cup1d", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        m.Busy = true;
+        try { await Store.InstallAsync(m, settings, feedAll); }
+        catch (Exception ex) { MessageBox.Show("Couldn't get " + m.DisplayName + ": " + ex.Message, "cup1d"); }
+        finally { m.Busy = false; }
+    }
+
+    private void Launch_Click(object s, RoutedEventArgs e) => Open("steam://rungameid/" + Game.SteamAppId);
+
+    private static void Open(string target)
+    {
+        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
+        catch (Exception ex) { MessageBox.Show("Couldn't open " + target + "\n" + ex.Message, "cup1d"); }
+    }
+
+
+    // ---------------- home: bunnii + Update ----------------
+    private bool updating;
+
+    private string BunniiDll => Path.Combine(Game.Plugins(settings.GameDir), "bunnii", "bunnii.dll");
+
+    private void ShowModState()
+    {
+        if (string.IsNullOrEmpty(settings.GameDir)) { ModState.Text = "Gorilla Tag wasn't found. Pick its folder in Settings."; return; }
+        if (!Game.HasBepInEx(settings.GameDir)) { ModState.Text = "BepInEx isn't installed in your Gorilla Tag folder."; }
+        else if (File.Exists(BunniiDll))
+        {
+            var fi = new FileInfo(BunniiDll);
+            ModState.Text = "Installed   ·   this version is from " + fi.LastWriteTime.ToString("MMM d, h:mm tt") + "   ·   " + (fi.Length / 1048576.0).ToString("0.0") + " MB";
+        }
+        else ModState.Text = "Not installed yet. Press Update to put it in your game.";
+        string src = Updater.SourceDir(settings);
+        string url = Updater.Url(settings);
+        ModSource.Text = src.Length > 0 ? "Updates are built from the bunnii source on this PC (" + src + ")."
+                       : url.Length > 0 ? "Updates download from " + url
+                       : "No update source yet: add the download link in Settings.";
+        _ = CheckForUpdate();
+    }
+
+    private async void Update_Click(object s, RoutedEventArgs e)
+    {
+        if (updating) return;
+        if (!GameReady()) return;
+        if (Updater.SourceDir(settings).Length == 0 && Updater.Url(settings).Length == 0)
+        {
+            MessageBox.Show("There's no update link yet. Paste the bunnii download link in Settings.", "cup1d");
+            NavSettings.IsChecked = true;
+            return;
+        }
+        if (IsGameRunning()) { MessageBox.Show("Close Gorilla Tag first, then press Update.", "cup1d"); return; }
+        NavBrowse.IsChecked = true;
+        updating = true;
+        UpdateBtn.IsEnabled = TopUpdateBtn.IsEnabled = false;
+        UpdateBox.Visibility = Visibility.Visible;
+        UpdateBar.Visibility = Visibility.Visible;
+        UpdateLog.Visibility = Visibility.Collapsed;
+        UpdateStatus.Foreground = (Brush)FindResource("Text");
+        UpdateStatus.Text = "Updating bunnii...";
+        var progress = new Progress<string>(t => UpdateStatus.Text = t);
+        try
+        {
+            Updater.Result r = await Updater.RunAsync(settings, progress);
+            UpdateStatus.Foreground = r.Ok ? (Brush)FindResource("Good") : new SolidColorBrush(Color.FromRgb(0xFF, 0x7A, 0x8A));
+            UpdateStatus.Text = r.Message;
+            if (r.Log.Length > 0) { UpdateLog.Text = r.Log; UpdateLog.Visibility = Visibility.Visible; UpdateLog.ScrollToEnd(); }
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x7A, 0x8A));
+            UpdateStatus.Text = "Update failed: " + ex.Message;
+        }
+        finally
+        {
+            UpdateBar.Visibility = Visibility.Collapsed;
+            updating = false;
+            UpdateBtn.IsEnabled = TopUpdateBtn.IsEnabled = true;
+            lastCheck = DateTime.MinValue;
+            ShowModState();
+        }
+    }
+
+    // ---------------- update available? ----------------
+    private readonly DispatcherTimer updateTimer = new() { Interval = TimeSpan.FromMinutes(5) };
+    private bool checking, timerHooked;
+    private DateTime lastCheck = DateTime.MinValue;
+
+    private async Task CheckForUpdate(bool force = false)
+    {
+        if (!timerHooked) { timerHooked = true; updateTimer.Tick += async (_, _) => await CheckForUpdate(true); updateTimer.Start(); }
+        if (checking || updating) return;
+        if (!force && (DateTime.UtcNow - lastCheck).TotalSeconds < 20) return;
+        lastCheck = DateTime.UtcNow;
+        checking = true;
+        try
+        {
+            if (string.IsNullOrEmpty(settings.GameDir) || !Game.HasBepInEx(settings.GameDir)) { ShowUpdateState(Updater.State.Available); return; }
+            var (state, _) = await Updater.CheckAsync(settings);
+            ShowUpdateState(state);
+        }
+        catch (Exception) { ShowUpdateState(Updater.State.Unknown); }
+        finally { checking = false; }
+    }
+
+    private void ShowUpdateState(Updater.State st)
+    {
+        if (updating) return;
+        bool avail = st == Updater.State.Available || st == Updater.State.Unknown;
+        Style s = (Style)FindResource(avail ? "AccentBtn" : "Btn");
+        TopUpdateBtn.Style = s;
+        UpdateBtn.Style = s;
+        TopUpdateBtn.Opacity = UpdateBtn.Opacity = avail ? 1 : 0.75;
+        (string top, string big) = st switch
+        {
+            Updater.State.Available => ("⟳  Update available", "⟳  Update available"),
+            Updater.State.UpToDate => ("✓  No update available", "✓  No update available"),
+            Updater.State.NoSource => ("No update link", "Set the update link"),
+            _ => ("⟳  Update", "⟳  Update now"),
+        };
+        TopUpdateBtn.Content = top;
+        UpdateBtn.Content = big;
+        TopUpdateBtn.ToolTip = UpdateBtn.ToolTip = st == Updater.State.UpToDate ? "You have the newest bunnii (click to reinstall it anyway)" : null;
+    }
+
+    private void Rollback_Click(object s, RoutedEventArgs e)
+    {
+        if (IsGameRunning()) { MessageBox.Show("Close Gorilla Tag first.", "cup1d"); return; }
+        string bak = BunniiDll + ".bak";
+        if (!File.Exists(bak)) { MessageBox.Show("There's no previous version saved yet.", "cup1d"); return; }
+        File.Copy(bak, BunniiDll, true);
+        UpdateBox.Visibility = Visibility.Visible;
+        UpdateBar.Visibility = Visibility.Collapsed;
+        UpdateLog.Visibility = Visibility.Collapsed;
+        UpdateStatus.Foreground = (Brush)FindResource("Good");
+        UpdateStatus.Text = "Put the previous version back.";
+        settings.InstalledStamp = "";   // the old one isn't the newest download any more
+        settings.Save();
+        lastCheck = DateTime.MinValue;
+        ShowModState();
+    }
+
+    private void GoMods_Click(object s, RoutedEventArgs e) => NavInstalled.IsChecked = true;
+
+    // ---------------- friends ----------------
+    private readonly DispatcherTimer friendTimer = new() { Interval = TimeSpan.FromSeconds(30) };
+    private Dictionary<string, (string status, string name, long time)> friendStatus = new();
+    private readonly List<FriendRequest> requests = new();
+    private readonly HashSet<string> dismissed = new();
+    private int friendTicks;
+    private bool friendBusy;
+    private string lastSent = "";
+
+    private void SetupFriends()
+    {
+        if (Friends.Clean(settings.FriendCode).Length == 0) { settings.FriendCode = Friends.NewCode(); settings.Save(); }
+        MyCode.Text = Friends.Pretty(settings.FriendCode);
+        FriendNameBox.Text = settings.FriendName;
+        friendTimer.Tick += async (_, _) => await FriendsTick(false);
+        friendTimer.Start();
+        Loaded += async (_, _) => await FriendsTick(true);
+        Closing += (_, _) =>
+        {
+            string code = settings.FriendCode, name = MyName();
+            try { Task.Run(() => Friends.SendStatus(code, name, "offline")).Wait(2000); } catch (Exception) { }
+        };
+        ShowFriends();
+    }
+
+    private string MyName() => settings.FriendName.Trim().Length > 0 ? settings.FriendName.Trim() : "cup1d player";
+
+    private async Task FriendsTick(bool now)
+    {
+        if (friendBusy) return;
+        friendBusy = true;
+        try
+        {
+            friendTicks++;
+            string mine = IsGameRunning() ? "playing" : "online";
+            // Tell friends we're here: every minute, or right away when it changes.
+            if (now || mine != lastSent || friendTicks % 2 == 0)
+            {
+                try { await Friends.SendStatus(settings.FriendCode, MyName(), mine); lastSent = mine; } catch (Exception) { }
+            }
+            MyStatus.Text = mine == "playing" ? "● You're playing" : "● You're online";
+            try { friendStatus = await Friends.Statuses(settings.Friends.Select(f => f.Code)); } catch (Exception) { }
+            long nowT = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            bool changed = false;
+            foreach (FriendEntry f in settings.Friends)
+                if (friendStatus.TryGetValue(f.Code, out var st))
+                {
+                    if (st.status != "offline" && f.LastSeen < st.time) { f.LastSeen = st.time; changed = true; }
+                    if (st.name.Length > 0 && st.name != f.Name) { f.Name = st.name.Length > 20 ? st.name.Substring(0, 20) : st.name; changed = true; }
+                }
+            // Friend requests: once a minute.
+            if (now || friendTicks % 2 == 1)
+            {
+                try
+                {
+                    var got = await Friends.Requests(settings.FriendCode, settings.InboxSince);
+                    foreach (var r in got)
+                        if (!settings.Friends.Any(f => f.Code == r.code) && !requests.Any(q => q.Code == r.code) && !dismissed.Contains(r.code))
+                            requests.Add(new FriendRequest { Code = r.code, Name = r.name.Length > 0 ? r.name : "Someone" });
+                    if (got.Count > 0) { settings.InboxSince = got.Max(r => r.time) + 1; changed = true; }
+                }
+                catch (Exception) { }
+            }
+            if (changed) settings.Save();
+            ShowFriends();
+        }
+        finally { friendBusy = false; }
+    }
+
+    private void ShowFriends()
+    {
+        var views = settings.Friends.Select(f =>
+        {
+            string st = friendStatus.TryGetValue(f.Code, out var s) ? s.status : "offline";
+            if (st != "playing" && st != "online") st = "offline";
+            return new FriendView { Code = f.Code, Name = f.Name.Length > 0 ? f.Name : "Friend", Status = st, LastSeen = f.LastSeen };
+        }).OrderBy(v => v.Status == "playing" ? 0 : v.Status == "online" ? 1 : 2).ThenBy(v => v.Name).ToList();
+        FriendList.ItemsSource = views;
+        NoFriends.Visibility = views.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        int on = views.Count(v => v.Status != "offline");
+        FriendsHeader.Text = views.Count == 0 ? "FRIENDS" : "FRIENDS   ·   " + on + " online";
+        RequestList.ItemsSource = requests.ToList();
+        FriendsDot.Visibility = on > 0 || requests.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FriendsDot.Background = requests.Count > 0 ? (Brush)FindResource("Accent") : (Brush)FindResource("Good");
+    }
+
+    private async Task AddFriend(string raw, string knownName)
+    {
+        string code = Friends.Clean(raw);
+        if (code.Length == 0) { AddStatus.Text = "That doesn't look like a friend code (8 letters / numbers, like ABCD-2345)."; return; }
+        if (code == settings.FriendCode) { AddStatus.Text = "That's your own code."; return; }
+        if (settings.Friends.Any(f => f.Code == code)) { AddStatus.Text = "Already your friend."; return; }
+        settings.Friends.Add(new FriendEntry { Code = code, Name = knownName });
+        settings.Save();
+        requests.RemoveAll(r => r.Code == code);
+        AddStatus.Text = "Added " + Friends.Pretty(code) + ". They'll see a friend request in their launcher.";
+        AddCodeBox.Text = "";
+        ShowFriends();
+        try { await Friends.SendAdd(code, settings.FriendCode, MyName()); } catch (Exception) { AddStatus.Text = "Added, but couldn't reach the internet to tell them."; }
+        await FriendsTick(false);
+    }
+
+    private async void AddFriend_Click(object s, RoutedEventArgs e) => await AddFriend(AddCodeBox.Text, "");
+    private async void AddCode_Key(object s, KeyEventArgs e) { if (e.Key == Key.Enter) await AddFriend(AddCodeBox.Text, ""); }
+
+    private async void AcceptRequest_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as FrameworkElement)?.DataContext is FriendRequest r) await AddFriend(r.Code, r.Name);
+    }
+
+    private void DismissRequest_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as FrameworkElement)?.DataContext is not FriendRequest r) return;
+        dismissed.Add(r.Code);
+        requests.RemoveAll(q => q.Code == r.Code);
+        ShowFriends();
+    }
+
+    private void RemoveFriend_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as FrameworkElement)?.DataContext is not FriendView v) return;
+        if (MessageBox.Show("Remove " + v.Name + " from your friends?", "cup1d", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        settings.Friends.RemoveAll(f => f.Code == v.Code);
+        settings.Save();
+        ShowFriends();
+    }
+
+    private async void RefreshFriends_Click(object s, RoutedEventArgs e) => await FriendsTick(true);
+
+    private void CopyCode_Click(object s, RoutedEventArgs e)
+    {
+        try { Clipboard.SetText(Friends.Pretty(settings.FriendCode)); AddStatus.Text = "Copied your code: " + Friends.Pretty(settings.FriendCode); } catch (Exception) { }
+    }
+
+    private async void SaveFriendName_Click(object s, RoutedEventArgs e)
+    {
+        settings.FriendName = FriendNameBox.Text.Trim();
+        settings.Save();
+        lastSent = "";
+        AddStatus.Text = "Saved. Friends now see you as " + MyName() + ".";
+        await FriendsTick(true);
+    }
+
+    // ---------------- background (Settings) ----------------
+    private static readonly (string name, string[] colors, bool side)[] BgPresetList =
+    {
+        ("Night", new[] { "#121216" }, false),
+        ("Candy", new[] { "#2A1030", "#121216" }, false),
+        ("Sunset", new[] { "#3A1430", "#1E1230", "#0E1428" }, false),
+        ("Ocean", new[] { "#0B2A3A", "#0E1424" }, false),
+        ("Forest", new[] { "#0F2A1E", "#121216" }, false),
+        ("Galaxy", new[] { "#1B1040", "#2E0F3A", "#0B0B18" }, true),
+        ("Ember", new[] { "#3A1A0E", "#1A0E12" }, true),
+        ("Ice", new[] { "#16263A", "#1E1830", "#101018" }, false),
+    };
+    private readonly string[] bgEdit = { "#121216", "#2A1030", "#0E1428" };
+    private int bgCount = 1;
+    private bool bgLoading;
+
+    private void SetupBackground()
+    {
+        bgLoading = true;
+        var saved = settings.BgColors.Where(IsHex).Take(3).ToList();
+        if (saved.Count > 0) { bgCount = saved.Count; for (int i = 0; i < saved.Count; i++) bgEdit[i] = saved[i]; }
+        (bgCount == 1 ? Bg1 : bgCount == 2 ? Bg2 : Bg3).IsChecked = true;
+        (settings.BgSideways ? BgHorz : BgVert).IsChecked = true;
+        foreach (var p in BgPresetList)
+        {
+            var b = new Button { Style = (Style)FindResource("Btn"), Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(10, 6, 12, 6), Tag = p };
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(new Border { Width = 26, Height = 16, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 8, 0), Background = MakeBrush(p.colors, p.side) });
+            row.Children.Add(new TextBlock { Text = p.name, VerticalAlignment = VerticalAlignment.Center });
+            b.Content = row;
+            b.Click += (_, _) =>
+            {
+                var preset = ((string name, string[] colors, bool side))b.Tag;
+                bgLoading = true;
+                bgCount = preset.colors.Length;
+                for (int i = 0; i < preset.colors.Length; i++) bgEdit[i] = preset.colors[i];
+                (bgCount == 1 ? Bg1 : bgCount == 2 ? Bg2 : Bg3).IsChecked = true;
+                (preset.side ? BgHorz : BgVert).IsChecked = true;
+                bgLoading = false;
+                ApplyBackground(true);
+            };
+            BgPresets.Children.Add(b);
+        }
+        bgLoading = false;
+        ApplyBackground(false);
+    }
+
+    private static bool IsHex(string s) => System.Text.RegularExpressions.Regex.IsMatch(s ?? "", "^#?[0-9A-Fa-f]{6}$");
+    private static Color ToColor(string hex)
+    {
+        hex = hex.TrimStart('#');
+        return Color.FromRgb(Convert.ToByte(hex.Substring(0, 2), 16), Convert.ToByte(hex.Substring(2, 2), 16), Convert.ToByte(hex.Substring(4, 2), 16));
+    }
+
+    private static Brush MakeBrush(IList<string> colors, bool side)
+    {
+        if (colors.Count <= 1) return new SolidColorBrush(ToColor(colors.Count == 1 ? colors[0] : "#121216"));
+        var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = side ? new Point(1, 0) : new Point(0, 1) };
+        for (int i = 0; i < colors.Count; i++) g.GradientStops.Add(new GradientStop(ToColor(colors[i]), i / (double)(colors.Count - 1)));
+        return g;
+    }
+
+    private void ApplyBackground(bool save)
+    {
+        var colors = bgEdit.Take(bgCount).ToList();
+        bool side = BgHorz.IsChecked == true;
+        Brush brush = MakeBrush(colors, side);
+        Background = brush;
+        BgPreview.Background = brush;
+        bool isDefault = bgCount == 1 && string.Equals(colors[0], "#121216", StringComparison.OrdinalIgnoreCase);
+        RailBorder.Background = isDefault ? (Brush)FindResource("Rail") : new SolidColorBrush(Color.FromArgb(0x99, 0x0D, 0x0D, 0x10));
+        var swatches = new[] { BgSwatch0, BgSwatch1, BgSwatch2 };
+        var boxes = new[] { BgHex0, BgHex1, BgHex2 };
+        var slots = new[] { BgSlot0, BgSlot1, BgSlot2 };
+        for (int i = 0; i < 3; i++)
+        {
+            swatches[i].Background = new SolidColorBrush(ToColor(bgEdit[i]));
+            if (!boxes[i].IsKeyboardFocused) boxes[i].Text = bgEdit[i].ToUpperInvariant();
+            slots[i].Visibility = i < bgCount ? Visibility.Visible : Visibility.Collapsed;
+        }
+        if (!save) return;
+        settings.BgColors = isDefault ? new List<string>() : colors;
+        settings.BgSideways = side;
+        settings.Save();
+    }
+
+    private void BgCount_Checked(object s, RoutedEventArgs e)
+    {
+        if (BgPreview == null || bgLoading) return;
+        bgCount = Bg3.IsChecked == true ? 3 : Bg2.IsChecked == true ? 2 : 1;
+        ApplyBackground(true);
+    }
+
+    private void BgDir_Checked(object s, RoutedEventArgs e)
+    {
+        if (BgPreview == null || bgLoading) return;
+        ApplyBackground(true);
+    }
+
+    private void BgPick_Click(object s, RoutedEventArgs e)
+    {
+        int i = int.Parse((string)((FrameworkElement)s).Tag);
+        Color c = ToColor(bgEdit[i]);
+        using var dlg = new System.Windows.Forms.ColorDialog { FullOpen = true, AnyColor = true, Color = System.Drawing.Color.FromArgb(c.R, c.G, c.B) };
+        if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+        bgEdit[i] = "#" + dlg.Color.R.ToString("X2") + dlg.Color.G.ToString("X2") + dlg.Color.B.ToString("X2");
+        ApplyBackground(true);
+    }
+
+    private void BgHex_Key(object s, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) BgHex_Changed(s, e);
+    }
+
+    private void BgHex_Changed(object s, RoutedEventArgs e)
+    {
+        var box = (TextBox)s;
+        int i = int.Parse((string)box.Tag);
+        string t = box.Text.Trim();
+        if (!IsHex(t)) { box.Text = bgEdit[i].ToUpperInvariant(); return; }
+        bgEdit[i] = "#" + t.TrimStart('#').ToUpperInvariant();
+        ApplyBackground(true);
+    }
+
+    private void BgReset_Click(object s, RoutedEventArgs e)
+    {
+        bgLoading = true;
+        bgEdit[0] = "#121216"; bgEdit[1] = "#2A1030"; bgEdit[2] = "#0E1428";
+        bgCount = 1;
+        Bg1.IsChecked = true; BgVert.IsChecked = true;
+        bgLoading = false;
+        ApplyBackground(true);
+    }
+
+    private bool GameReady()
+    {
+        if (string.IsNullOrEmpty(settings.GameDir) || !Directory.Exists(settings.GameDir))
+        {
+            MessageBox.Show("Pick your Gorilla Tag folder in Settings first.", "cup1d");
+            NavSettings.IsChecked = true;
+            return false;
+        }
+        if (!Game.HasBepInEx(settings.GameDir))
+        {
+            MessageBox.Show("BepInEx isn't installed in your Gorilla Tag folder yet. Install BepInEx 5 first, then come back.", "cup1d");
+            return false;
+        }
+        return true;
+    }
+
+    private static bool IsGameRunning() => Process.GetProcessesByName("Gorilla Tag").Length > 0;
+
+    // ---------------- your mods ----------------
+    private void RefreshLocal()
+    {
+        List<LocalMod> mods = Directory.Exists(settings.GameDir) ? Local.List(settings.GameDir) : new List<LocalMod>();
+        LocalList.ItemsSource = mods;
+        HomeModList.ItemsSource = mods;
+        HomeNoMods.Visibility = mods.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void LocalToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not LocalMod m) return;
+        if (IsGameRunning()) { MessageBox.Show("Close Gorilla Tag first.", "cup1d"); return; }
+        try { Local.Toggle(m); } catch (Exception ex) { MessageBox.Show(ex.Message, "cup1d"); }
+        RefreshLocal();
+    }
+
+    private void LocalRemove_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not LocalMod m) return;
+        if (IsGameRunning()) { MessageBox.Show("Close Gorilla Tag first.", "cup1d"); return; }
+        if (MessageBox.Show("Remove " + m.Name + "? It's moved to Documents\\cup1d\\removed, so you can put it back.", "cup1d", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        try { Local.Remove(m); } catch (Exception ex) { MessageBox.Show(ex.Message, "cup1d"); }
+        RefreshLocal();
+    }
+
+    private void AddDll_Click(object s, RoutedEventArgs e)
+    {
+        if (!GameReady()) return;
+        var d = new OpenFileDialog { Filter = "Mod DLL (*.dll)|*.dll", Title = "Add a mod DLL" };
+        if (d.ShowDialog(this) != true) return;
+        try { Local.Add(settings.GameDir, d.FileName); } catch (Exception ex) { MessageBox.Show(ex.Message, "cup1d"); }
+        RefreshLocal();
+    }
+
+    private void OpenPlugins_Click(object s, RoutedEventArgs e)
+    {
+        string p = Game.Plugins(settings.GameDir);
+        if (Directory.Exists(p)) Open(p); else MessageBox.Show("No plugins folder yet (install BepInEx first).", "cup1d");
+    }
+
+    // ---------------- post a mod ----------------
+    private void PickDll_Click(object s, RoutedEventArgs e)
+    {
+        var d = new OpenFileDialog { Filter = "Mod DLL (*.dll)|*.dll", Title = "Pick your mod's DLL" };
+        if (d.ShowDialog(this) != true) return;
+        PostDll.Text = d.FileName;
+        if (PostName.Text.Length == 0) PostName.Text = Path.GetFileNameWithoutExtension(d.FileName);
+    }
+
+    private void PickIcon_Click(object s, RoutedEventArgs e)
+    {
+        var d = new OpenFileDialog { Filter = "Pictures (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg", Title = "Pick an icon" };
+        if (d.ShowDialog(this) != true) return;
+        PostIcon.Text = d.FileName;
+        try
+        {
+            var bmp = new BitmapImage();
+            bmp.BeginInit(); bmp.CacheOption = BitmapCacheOption.OnLoad; bmp.UriSource = new Uri(d.FileName); bmp.EndInit();
+            PreviewIcon.ImageSource = bmp;
+            PreviewLetter.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception) { }
+    }
+
+    private void Post_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (PreviewName == null || PostDesc == null || PostVersion == null || PostAuthor == null) return;
+        string n = PostName.Text.Trim();
+        PreviewName.Text = n.Length > 0 ? n : "Your mod";
+        PreviewBy.Text = "by " + (PostAuthor.Text.Trim().Length > 0 ? PostAuthor.Text.Trim() : "you") + "   ·   v" + PostVersion.Text.Trim();
+        PreviewDesc.Text = PostDesc.Text.Trim().Length > 0 ? PostDesc.Text.Trim() : "Your description shows here.";
+        PreviewLetter.Text = n.Length > 0 ? n.Substring(0, 1).ToUpperInvariant() : "?";
+        DescCount.Text = PostDesc.Text.Length + " / 242";
+    }
+
+    private void BuildPost_Click(object s, RoutedEventArgs e)
+    {
+        try
+        {
+            lastPost = Poster.Build(PostDll.Text, PostName.Text, PostDesc.Text, PostVersion.Text, PostAuthor.Text, PostWebsite.Text,
+                                    PostDeps.Text, PostIcon.Text.Length > 0 ? PostIcon.Text : null);
+            string madeName = Poster.CleanName(PostName.Text);
+            if (!settings.MyPosts.Contains(madeName)) { settings.MyPosts.Add(madeName); settings.Save(); }
+            PostStatus.Foreground = (Brush)FindResource("Good");
+            PostStatus.Text = "Package ready: " + lastPost + "\nNext: open the upload page, sign in to Thunderstore, and drop this zip in. It shows up for everyone after Thunderstore checks it.";
+            PostDone.Visibility = Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            PostStatus.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x7A, 0x8A));
+            PostStatus.Text = ex.Message;
+            PostDone.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void TryPost_Click(object s, RoutedEventArgs e)
+    {
+        if (!File.Exists(PostDll.Text)) { PostStatus.Text = "Pick your mod's .dll file first."; return; }
+        if (!GameReady()) return;
+        if (IsGameRunning()) { MessageBox.Show("Close Gorilla Tag first.", "cup1d"); return; }
+        try
+        {
+            Local.Add(settings.GameDir, PostDll.Text);
+            PostStatus.Foreground = (Brush)FindResource("Good");
+            PostStatus.Text = "Copied into BepInEx\\plugins. Start the game to try it (you can turn it off in Your mods).";
+        }
+        catch (Exception ex) { PostStatus.Text = ex.Message; }
+    }
+
+    private void OpenUpload_Click(object s, RoutedEventArgs e) => Open(Store.UploadUrl);
+
+    private void ShowPost_Click(object s, RoutedEventArgs e)
+    {
+        if (lastPost != null && File.Exists(lastPost))
+            Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + lastPost + "\"") { UseShellExecute = true });
+    }
+
+    // ---------------- settings ----------------
+    private void ShowGameDir()
+    {
+        GameDirBox.Text = settings.GameDir.Length > 0 ? settings.GameDir : "(not found - press Browse)";
+        bool bep = settings.GameDir.Length > 0 && Game.HasBepInEx(settings.GameDir);
+        BepStatus.Text = settings.GameDir.Length == 0 ? "Gorilla Tag wasn't found." : bep ? "BepInEx is installed  ✓" : "BepInEx isn't installed in this folder.";
+        BepStatus.Foreground = bep ? (Brush)FindResource("Good") : new SolidColorBrush(Color.FromRgb(0xFF, 0x7A, 0x8A));
+        string src = Updater.SourceDir(settings);
+        SourceBox.Text = src.Length > 0 ? src : "(none on this PC)";
+        if (UrlBox.Text.Length == 0) UrlBox.Text = settings.UpdateUrl;
+        if (settings.UpdateUrl.Length == 0 && Updater.BuiltFromRepo().Length > 0)
+            UrlBox.Tag = "Leave empty to use " + Updater.Url(settings);
+        if (TsNameBox.Text.Length == 0) TsNameBox.Text = settings.ThunderstoreName;
+    }
+
+    private void PickSource_Click(object s, RoutedEventArgs e)
+    {
+        var d = new OpenFolderDialog { Title = "Pick the bunnii source folder (the one with build.bat and bunnii.csproj)" };
+        if (d.ShowDialog(this) != true) return;
+        if (!File.Exists(Path.Combine(d.FolderName, "bunnii.csproj"))) { MessageBox.Show("That folder doesn't have bunnii.csproj in it.", "cup1d"); return; }
+        settings.SourceDir = d.FolderName;
+        settings.Save();
+        ShowGameDir();
+    }
+
+    private void SaveUrl_Click(object s, RoutedEventArgs e)
+    {
+        string u = UrlBox.Text.Trim();
+        if (u.Length > 0 && !u.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) { MessageBox.Show("The link has to start with https://", "cup1d"); return; }
+        settings.UpdateUrl = u;
+        settings.Save();
+        MessageBox.Show(u.Length > 0 ? "Saved. Update now downloads from this link." : "Link removed.", "cup1d");
+    }
+
+    private void PickGame_Click(object s, RoutedEventArgs e)
+    {
+        var d = new OpenFolderDialog { Title = "Pick your Gorilla Tag folder (the one with Gorilla Tag.exe)" };
+        if (d.ShowDialog(this) != true) return;
+        if (!File.Exists(Path.Combine(d.FolderName, "Gorilla Tag.exe"))) { MessageBox.Show("That folder doesn't have Gorilla Tag.exe in it.", "cup1d"); return; }
+        settings.GameDir = d.FolderName;
+        settings.Save();
+        ShowGameDir();
+    }
+
+    private void FindGame_Click(object s, RoutedEventArgs e)
+    {
+        string f = Game.Find();
+        if (f.Length == 0) { MessageBox.Show("Couldn't find Gorilla Tag in your Steam libraries. Use Browse.", "cup1d"); return; }
+        settings.GameDir = f;
+        settings.Save();
+        ShowGameDir();
+    }
+
+    private void OpenGame_Click(object s, RoutedEventArgs e) { if (Directory.Exists(settings.GameDir)) Open(settings.GameDir); }
+
+    private void OpenLog_Click(object s, RoutedEventArgs e)
+    {
+        string log = Path.Combine(settings.GameDir, "BepInEx", "LogOutput.log");
+        if (File.Exists(log)) Open(log); else MessageBox.Show("No BepInEx log yet (start the game once).", "cup1d");
+    }
+
+    private void OpenPosts_Click(object s, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(Poster.PostsDir);
+        Open(Poster.PostsDir);
+    }
+}

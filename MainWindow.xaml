@@ -1,0 +1,545 @@
+<Window x:Class="Cup1d.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="cup1d Launcher" Width="1200" Height="760" MinWidth="940" MinHeight="580"
+        WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
+        Background="{StaticResource Bg}" Icon="app.png">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="46" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0"/>
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="Vis"/>
+        <Style x:Key="Plain" TargetType="ListBoxItem">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Cap" TargetType="Button">
+            <Setter Property="Width" Value="44"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="Transparent" CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#24242B"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="H" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="Margin" Value="0,14,0,6"/>
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="Margin" Value="0,12,0,5"/>
+        </Style>
+    </Window.Resources>
+
+    <Border BorderBrush="#26262D" BorderThickness="1">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="64"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left rail -->
+            <Border x:Name="RailBorder" Background="{StaticResource Rail}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+                <DockPanel LastChildFill="False">
+                    <Image DockPanel.Dock="Top" Source="app.png" Width="34" Height="34" Margin="0,12,0,14"/>
+                    <StackPanel DockPanel.Dock="Top" HorizontalAlignment="Center">
+                        <RadioButton x:Name="NavBrowse" Style="{StaticResource RailBtn}" GroupName="nav" IsChecked="True" ToolTip="Home"
+                                     Checked="Nav_Checked">
+                            <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                        </RadioButton>
+                        <RadioButton x:Name="NavFeed" Style="{StaticResource RailBtn}" GroupName="nav" ToolTip="People's posts" Checked="Nav_Checked">
+                            <TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                        </RadioButton>
+                        <RadioButton x:Name="NavInstalled" Style="{StaticResource RailBtn}" GroupName="nav" ToolTip="Your mods" Checked="Nav_Checked">
+                            <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                        </RadioButton>
+                        <RadioButton x:Name="NavPost" Style="{StaticResource RailBtn}" GroupName="nav" ToolTip="Post a mod" Checked="Nav_Checked">
+                            <TextBlock Text="&#xE898;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                        </RadioButton>
+                    </StackPanel>
+                    <RadioButton x:Name="NavSettings" DockPanel.Dock="Bottom" Style="{StaticResource RailBtn}" GroupName="nav" ToolTip="Settings"
+                                 Checked="Nav_Checked" HorizontalAlignment="Center" Margin="0,0,0,14">
+                        <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                    </RadioButton>
+                    <RadioButton x:Name="NavFriends" DockPanel.Dock="Bottom" Style="{StaticResource RailBtn}" GroupName="nav" ToolTip="Friends"
+                                 Checked="Nav_Checked" HorizontalAlignment="Center" Margin="0,0,0,6">
+                        <Grid>
+                            <TextBlock Text="&#xE8FA;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                            <Border x:Name="FriendsDot" Width="8" Height="8" CornerRadius="4" Background="#5AD08C" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                    Margin="0,-3,-5,0" Visibility="Collapsed"/>
+                        </Grid>
+                    </RadioButton>
+                </DockPanel>
+            </Border>
+
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="46"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Title bar -->
+                <DockPanel Margin="18,0,6,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="cup1d" FontSize="15" FontWeight="Bold"/>
+                        <TextBlock Text="  Launcher" FontSize="15" Foreground="{StaticResource Muted}"/>
+                        <Border Background="#22222A" CornerRadius="6" Padding="8,2" Margin="12,0,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="CountText" Text="bunnii" FontSize="11" Foreground="{StaticResource Muted}"/>
+                        </Border>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="TopUpdateBtn" Style="{StaticResource AccentBtn}" Content="⟳  Update" Margin="0,0,8,0" MinWidth="96"
+                                Click="Update_Click" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+                        <Button x:Name="LaunchBtn" Style="{StaticResource Btn}" Content="▶  Launch Gorilla Tag" Margin="0,0,10,0"
+                                Click="Launch_Click" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+                        <Button Style="{StaticResource Cap}" Content="—" Click="Min_Click" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+                        <Button Style="{StaticResource Cap}" Content="☐" Click="Max_Click" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+                        <Button Style="{StaticResource Cap}" Content="✕" Click="Close_Click" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- ================= HOME (bunnii) ================= -->
+                <ScrollViewer x:Name="BrowsePage" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="18,4,18,20" MaxWidth="860" HorizontalAlignment="Left">
+                        <Border Background="{StaticResource Card}" CornerRadius="14" Padding="22">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Image Source="app.png" Width="76" Height="76" VerticalAlignment="Top"/>
+                                <StackPanel Grid.Column="1" Margin="18,0,18,0">
+                                    <TextBlock Text="bunnii" FontSize="26" FontWeight="Bold"/>
+                                    <TextBlock x:Name="ModState" Text="Checking..." FontSize="13" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="ModSource" FontSize="12" Foreground="#6E6C78" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <Button x:Name="UpdateBtn" Style="{StaticResource AccentBtn}" Content="⟳  Update now" Click="Update_Click" Padding="22,10" FontSize="14"/>
+                                    <Button Style="{StaticResource Btn}" Content="▶  Play" Click="Launch_Click" Margin="0,8,0,0" Padding="22,8"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border x:Name="UpdateBox" Background="{StaticResource Panel}" CornerRadius="10" Padding="16,12" Margin="0,12,0,0" Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock x:Name="UpdateStatus" FontSize="13" TextWrapping="Wrap"/>
+                                <ProgressBar x:Name="UpdateBar" Height="4" Margin="0,10,0,0" IsIndeterminate="True" Foreground="{StaticResource Accent}"
+                                             Background="#2A2A32" BorderThickness="0"/>
+                                <TextBox x:Name="UpdateLog" IsReadOnly="True" FontFamily="Consolas" FontSize="11" Height="140" Margin="0,10,0,0"
+                                         TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"/>
+                            </StackPanel>
+                        </Border>
+
+                        <DockPanel Margin="0,14,0,6">
+                            <TextBlock Style="{StaticResource H}" Text="YOUR MODS" Margin="0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="HomeModsHint" DockPanel.Dock="Right" HorizontalAlignment="Right" FontSize="11" Foreground="{StaticResource Muted}"
+                                       Text="Turned-off mods don't load (close Gorilla Tag first)" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <ItemsControl x:Name="HomeModList">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource Card}" CornerRadius="10" Padding="12,8" Margin="0,0,8,8" Width="272">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Click="LocalToggle_Click" Cursor="Hand" VerticalAlignment="Center" ToolTip="{Binding ToggleText}">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border Width="38" Height="20" CornerRadius="10" Background="{Binding SwitchBrush}">
+                                                            <Ellipse Width="14" Height="14" Fill="White" HorizontalAlignment="{Binding KnobSide}" Margin="3,0"/>
+                                                        </Border>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding StatusLine}" FontSize="11" Foreground="{Binding StatusBrush}"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock x:Name="HomeNoMods" Text="No mods in BepInEx\plugins yet." FontSize="12" Foreground="{StaticResource Muted}" Visibility="Collapsed"/>
+
+                        <TextBlock Style="{StaticResource H}" Text="QUICK"/>
+                        <WrapPanel>
+                            <Button Style="{StaticResource Btn}" Content="Your mods" Click="GoMods_Click" Margin="0,0,8,8"/>
+                            <Button Style="{StaticResource Btn}" Content="Open plugins folder" Click="OpenPlugins_Click" Margin="0,0,8,8"/>
+                            <Button Style="{StaticResource Btn}" Content="Open BepInEx log" Click="OpenLog_Click" Margin="0,0,8,8"/>
+                            <Button Style="{StaticResource Btn}" Content="Put the previous version back" Click="Rollback_Click" Margin="0,0,8,8"/>
+                        </WrapPanel>
+                        <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,16,0,0" Foreground="{StaticResource Muted}"
+                                   Text="Update gets the newest bunnii and puts it in your game (close Gorilla Tag first). On a PC with the bunnii source it builds it fresh; otherwise it downloads it from the link in Settings. The old version is kept, so you can go back."/>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ================= PEOPLE'S POSTS ================= -->
+                <Grid x:Name="FeedPage" Grid.Row="1" Margin="18,4,18,16" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,10">
+                        <StackPanel DockPanel.Dock="Left">
+                            <TextBlock Text="People's posts" FontSize="20" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="FeedSub" Text="Mods other people posted with the cup1d launcher." Foreground="{StaticResource Muted}" FontSize="12" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Style="{StaticResource Btn}" Content="⟳  Refresh" Click="FeedRefresh_Click" Margin="0,0,8,0"/>
+                            <Button Style="{StaticResource AccentBtn}" Content="＋  Post yours" Click="GoPost_Click"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Grid.Row="1" Background="#2A1E26" CornerRadius="8" Padding="12,8" Margin="0,0,0,12">
+                        <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="#F3B6D8"
+                                   Text="⚠  Anyone can post here, and nobody checks these mods. A DLL can do anything on your PC, so only get mods from people you trust. Use them in private / modded lobbies only."/>
+                    </Border>
+                    <Grid Grid.Row="2">
+                        <TextBlock x:Name="FeedStatus" Text="Loading posts..." HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,40,0,0"
+                                   TextAlignment="Center" TextWrapping="Wrap" MaxWidth="460" Foreground="{StaticResource Muted}" FontSize="13"/>
+                        <ListBox x:Name="FeedList" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource Plain}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource Card}" CornerRadius="12" Padding="14" Margin="0,0,10,10">
+                                        <DockPanel>
+                                            <Border DockPanel.Dock="Left" Width="64" Height="64" CornerRadius="10" Margin="0,0,14,0" VerticalAlignment="Top" ClipToBounds="True">
+                                                <Border.Background>
+                                                    <ImageBrush ImageSource="{Binding IconUrl, TargetNullValue={x:Null}}" Stretch="UniformToFill"/>
+                                                </Border.Background>
+                                            </Border>
+                                            <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
+                                                <Button Style="{StaticResource AccentBtn}" Content="{Binding ButtonText}" Click="FeedGet_Click" MinWidth="104"/>
+                                                <Button Style="{StaticResource Btn}" Content="Page" Click="FeedPage_Click" Margin="0,6,0,0"/>
+                                                <Button Style="{StaticResource Btn}" Content="🗑  Delete" Click="FeedDelete_Click" Margin="0,6,0,0"
+                                                        Foreground="#FF8FA3" Visibility="{Binding MineVisibility}" ToolTip="Your post: take it down"/>
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding DisplayName}" FontSize="15" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{Binding PostLine}" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
+                                                <TextBlock Text="{Binding PostText}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Grid>
+
+                <!-- ================= YOUR MODS ================= -->
+                <Grid x:Name="InstalledPage" Grid.Row="1" Margin="18,4,18,16" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Left">
+                            <TextBlock Text="Your mods" FontSize="20" FontWeight="SemiBold"/>
+                            <TextBlock Text="Everything in BepInEx\plugins. Turning a mod off renames its DLL so the game skips it." Foreground="{StaticResource Muted}" FontSize="12" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Style="{StaticResource Btn}" Content="Open plugins folder" Click="OpenPlugins_Click" Margin="0,0,8,0"/>
+                            <Button Style="{StaticResource AccentBtn}" Content="＋  Add a DLL" Click="AddDll_Click"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <ListBox x:Name="LocalList" Grid.Row="1" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource Plain}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{StaticResource Card}" CornerRadius="10" Padding="14,10" Margin="0,0,10,8">
+                                    <DockPanel>
+                                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                            <Button Style="{StaticResource Btn}" Content="{Binding ToggleText}" Click="LocalToggle_Click" Margin="0,0,6,0" MinWidth="80"/>
+                                            <Button Style="{StaticResource Btn}" Content="Remove" Click="LocalRemove_Click"/>
+                                        </StackPanel>
+                                        <Border DockPanel.Dock="Left" CornerRadius="5" Padding="7,2" Margin="0,0,12,0" VerticalAlignment="Center" Background="#22222A">
+                                            <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" FontSize="10" FontWeight="Bold"/>
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Info}" FontSize="11" Foreground="{StaticResource Muted}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+
+                <!-- ================= POST A MOD ================= -->
+                <ScrollViewer x:Name="PostPage" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                    <Grid Margin="18,4,18,20" MaxWidth="980" HorizontalAlignment="Left">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="300"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,24,0">
+                            <TextBlock Text="Post a mod" FontSize="20" FontWeight="SemiBold"/>
+                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0"
+                                       Text="Pick your DLL, give it a name and a description, and the launcher packs it the way Thunderstore wants it. Upload that file on Thunderstore's Gorilla Tag page (free account) and it shows up here, in r2modman and on the website for everyone."/>
+
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Mod DLL"/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Browse..." Margin="8,0,0,0" Click="PickDll_Click"/>
+                                <TextBox x:Name="PostDll" IsReadOnly="True"/>
+                            </DockPanel>
+
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Name (letters, numbers and spaces)"/>
+                            <TextBox x:Name="PostName" TextChanged="Post_Changed" MaxLength="60"/>
+
+                            <DockPanel>
+                                <TextBlock x:Name="DescCount" DockPanel.Dock="Right" Style="{StaticResource FieldLabel}" Text="0 / 242"/>
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="Description"/>
+                            </DockPanel>
+                            <TextBox x:Name="PostDesc" TextChanged="Post_Changed" AcceptsReturn="False" TextWrapping="Wrap" Height="64" MaxLength="242"
+                                     VerticalContentAlignment="Top"/>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource FieldLabel}" Text="Version"/>
+                                    <TextBox x:Name="PostVersion" Text="1.0.0" TextChanged="Post_Changed"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Style="{StaticResource FieldLabel}" Text="Made by (shown in the readme)"/>
+                                    <TextBox x:Name="PostAuthor" TextChanged="Post_Changed"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Website or GitHub (optional)"/>
+                            <TextBox x:Name="PostWebsite"/>
+
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Needs other mods? (optional, like Owner-Mod-1.0.0, separated by commas)"/>
+                            <TextBox x:Name="PostDeps"/>
+
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Icon (optional, any picture; made square 256 × 256)"/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Browse..." Margin="8,0,0,0" Click="PickIcon_Click"/>
+                                <TextBox x:Name="PostIcon" IsReadOnly="True"/>
+                            </DockPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+                                <Button Style="{StaticResource AccentBtn}" Content="Build package" Click="BuildPost_Click" Padding="18,8"/>
+                                <Button Style="{StaticResource Btn}" Content="Try it in my game" Click="TryPost_Click" Margin="8,0,0,0" Padding="14,8"/>
+                            </StackPanel>
+                            <TextBlock x:Name="PostStatus" TextWrapping="Wrap" FontSize="12" Margin="0,12,0,0" Foreground="{StaticResource Muted}"/>
+                            <StackPanel x:Name="PostDone" Orientation="Horizontal" Margin="0,10,0,0" Visibility="Collapsed">
+                                <Button Style="{StaticResource AccentBtn}" Content="Open Thunderstore upload page" Click="OpenUpload_Click" Padding="14,8"/>
+                                <Button Style="{StaticResource Btn}" Content="Show the file" Click="ShowPost_Click" Margin="8,0,0,0" Padding="14,8"/>
+                            </StackPanel>
+                            <TextBlock TextWrapping="Wrap" FontSize="11" Margin="0,18,0,0" Foreground="#6E6C78"
+                                       Text="Only post mods you made (or have permission to share). Mods that cheat in public lobbies, steal accounts or unlock paid cosmetics break Gorilla Tag's rules and Thunderstore's, and get removed."/>
+                        </StackPanel>
+
+                        <!-- Preview -->
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Style="{StaticResource H}" Text="PREVIEW" Margin="0,4,0,8"/>
+                            <Border Background="{StaticResource Card}" CornerRadius="10" Padding="12">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="52" Height="52" CornerRadius="10" Background="#2A2A32">
+                                            <Border CornerRadius="10">
+                                                <Border.Background>
+                                                    <ImageBrush x:Name="PreviewIcon" Stretch="UniformToFill"/>
+                                                </Border.Background>
+                                                <TextBlock x:Name="PreviewLetter" Text="?" FontSize="24" FontWeight="Black" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </Border>
+                                        <StackPanel Margin="10,2,0,0">
+                                            <TextBlock x:Name="PreviewName" Text="Your mod" FontSize="14" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="PreviewBy" Text="by you   ·   v1.0.0" FontSize="11" Foreground="{StaticResource Muted}"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <TextBlock x:Name="PreviewDesc" Text="Your description shows here." TextWrapping="Wrap" FontSize="12" Foreground="#B4B2BE" Margin="0,10,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+
+                <!-- ================= FRIENDS ================= -->
+                <ScrollViewer x:Name="FriendsPage" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="18,4,18,20" MaxWidth="860" HorizontalAlignment="Left">
+                        <TextBlock Text="Friends" FontSize="20" FontWeight="SemiBold"/>
+                        <TextBlock Text="Share your friend code. Add someone's code to see when they're online or playing Gorilla Tag." Foreground="{StaticResource Muted}" FontSize="12" Margin="0,2,0,12"/>
+
+                        <Border Background="{StaticResource Card}" CornerRadius="14" Padding="20">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="YOUR FRIEND CODE" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
+                                    <TextBlock x:Name="MyCode" Text="----" FontSize="34" FontWeight="Bold" FontFamily="Consolas" Margin="0,4,0,0" Foreground="{StaticResource Accent}"/>
+                                    <TextBlock Text="Your name (what friends see)" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,12,0,4"/>
+                                    <DockPanel MaxWidth="360" HorizontalAlignment="Left">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Save" Margin="8,0,0,0" Click="SaveFriendName_Click"/>
+                                        <TextBox x:Name="FriendNameBox" MaxLength="20" Width="240"/>
+                                    </DockPanel>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Top">
+                                    <Button Style="{StaticResource AccentBtn}" Content="Copy code" Click="CopyCode_Click" Padding="18,8"/>
+                                    <TextBlock x:Name="MyStatus" FontSize="12" Margin="0,10,0,0" HorizontalAlignment="Right" Foreground="{StaticResource Good}"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Style="{StaticResource H}" Text="ADD A FRIEND"/>
+                        <DockPanel MaxWidth="520" HorizontalAlignment="Left">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource AccentBtn}" Content="＋  Add" Margin="8,0,0,0" Click="AddFriend_Click"/>
+                            <TextBox x:Name="AddCodeBox" Width="300" MaxLength="12" FontFamily="Consolas" FontSize="15" CharacterCasing="Upper" KeyDown="AddCode_Key"/>
+                        </DockPanel>
+                        <TextBlock x:Name="AddStatus" FontSize="12" Margin="0,6,0,0" Foreground="{StaticResource Muted}"/>
+
+                        <ItemsControl x:Name="RequestList" Margin="0,8,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#2A1E26" CornerRadius="10" Padding="14,10" Margin="0,0,0,8">
+                                        <DockPanel>
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                <Button Style="{StaticResource AccentBtn}" Content="Add back" Click="AcceptRequest_Click" Margin="0,0,6,0"/>
+                                                <Button Style="{StaticResource Btn}" Content="Dismiss" Click="DismissRequest_Click"/>
+                                            </StackPanel>
+                                            <TextBlock VerticalAlignment="Center" FontSize="13">
+                                                <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=" added you" Foreground="#F3B6D8"/><Run Text="{Binding CodeText, Mode=OneWay}" Foreground="{StaticResource Muted}"/>
+                                            </TextBlock>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <DockPanel Margin="0,14,0,6">
+                            <TextBlock Style="{StaticResource H}" x:Name="FriendsHeader" Text="FRIENDS" Margin="0" VerticalAlignment="Center"/>
+                            <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource Btn}" Content="⟳  Refresh" Click="RefreshFriends_Click" Padding="10,4"/>
+                        </DockPanel>
+                        <TextBlock x:Name="NoFriends" Text="No friends yet. Add a friend code above." FontSize="12" Foreground="{StaticResource Muted}"/>
+                        <ItemsControl x:Name="FriendList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource Card}" CornerRadius="10" Padding="14,10" Margin="0,0,0,8">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Remove" Click="RemoveFriend_Click" VerticalAlignment="Center"/>
+                                            <Ellipse DockPanel.Dock="Left" Width="12" Height="12" Fill="{Binding DotBrush}" Margin="2,0,14,0" VerticalAlignment="Center"/>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"/>
+                                                <TextBlock FontSize="12">
+                                                    <Run Text="{Binding StatusText, Mode=OneWay}" Foreground="{Binding DotBrush}"/><Run Text="{Binding CodeText, Mode=OneWay}" Foreground="{StaticResource Muted}"/>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock TextWrapping="Wrap" FontSize="11" Margin="0,16,0,0" Foreground="{StaticResource Muted}"
+                                   Text="Online = their cup1d launcher is open. Playing = Gorilla Tag is running on their PC. Status goes through ntfy.sh, a free public relay: only your name and online / playing are shared, under your code."/>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ================= SETTINGS ================= -->
+                <ScrollViewer x:Name="SettingsPage" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="18,4,18,20" MaxWidth="720" HorizontalAlignment="Left">
+                        <TextBlock Text="Settings" FontSize="20" FontWeight="SemiBold"/>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Gorilla Tag folder"/>
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Style="{StaticResource Btn}" Content="Browse..." Margin="8,0,0,0" Click="PickGame_Click"/>
+                                <Button Style="{StaticResource Btn}" Content="Find it" Margin="8,0,0,0" Click="FindGame_Click"/>
+                            </StackPanel>
+                            <TextBox x:Name="GameDirBox" IsReadOnly="True"/>
+                        </DockPanel>
+                        <TextBlock x:Name="BepStatus" Margin="0,8,0,0" FontSize="12"/>
+
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="bunnii source folder (on the PC that makes bunnii: Update builds it from here)"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Browse..." Margin="8,0,0,0" Click="PickSource_Click"/>
+                            <TextBox x:Name="SourceBox" IsReadOnly="True"/>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Download link (for friends: a direct link to bunnii.dll or a .zip with it, e.g. a GitHub release)"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Save" Margin="8,0,0,0" Click="SaveUrl_Click"/>
+                            <TextBox x:Name="UrlBox"/>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Your Thunderstore name (the team you post as; your posts get a Delete button)"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Save" Margin="8,0,0,0" Click="SaveTsName_Click"/>
+                            <TextBox x:Name="TsNameBox"/>
+                        </DockPanel>
+                        <TextBlock Text="Background" FontSize="16" FontWeight="SemiBold" Margin="0,22,0,0"/>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Colors"/>
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="Bg1" Style="{StaticResource Pill}" GroupName="bgn" Content="1 color" Checked="BgCount_Checked" Margin="0,0,6,0"/>
+                            <RadioButton x:Name="Bg2" Style="{StaticResource Pill}" GroupName="bgn" Content="2 colors" Checked="BgCount_Checked" Margin="0,0,6,0"/>
+                            <RadioButton x:Name="Bg3" Style="{StaticResource Pill}" GroupName="bgn" Content="3 colors" Checked="BgCount_Checked"/>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Blend"/>
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="BgVert" Style="{StaticResource Pill}" GroupName="bgd" Content="↓  Top to bottom" Checked="BgDir_Checked" Margin="0,0,6,0"/>
+                            <RadioButton x:Name="BgHorz" Style="{StaticResource Pill}" GroupName="bgd" Content="→  Side to side" Checked="BgDir_Checked"/>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Click a color to change it (or type a hex code like #2B1650)"/>
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel x:Name="BgSlot0" Orientation="Horizontal" Margin="0,0,14,0">
+                                <Button x:Name="BgSwatch0" Tag="0" Click="BgPick_Click" Width="34" Height="34" Cursor="Hand"><Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="#40FFFFFF" BorderThickness="1"/></ControlTemplate></Button.Template></Button>
+                                <TextBox x:Name="BgHex0" Tag="0" Width="86" Margin="6,0,0,0" VerticalContentAlignment="Center" LostFocus="BgHex_Changed" KeyDown="BgHex_Key"/>
+                            </StackPanel>
+                            <StackPanel x:Name="BgSlot1" Orientation="Horizontal" Margin="0,0,14,0">
+                                <Button x:Name="BgSwatch1" Tag="1" Click="BgPick_Click" Width="34" Height="34" Cursor="Hand"><Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="#40FFFFFF" BorderThickness="1"/></ControlTemplate></Button.Template></Button>
+                                <TextBox x:Name="BgHex1" Tag="1" Width="86" Margin="6,0,0,0" VerticalContentAlignment="Center" LostFocus="BgHex_Changed" KeyDown="BgHex_Key"/>
+                            </StackPanel>
+                            <StackPanel x:Name="BgSlot2" Orientation="Horizontal">
+                                <Button x:Name="BgSwatch2" Tag="2" Click="BgPick_Click" Width="34" Height="34" Cursor="Hand"><Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="#40FFFFFF" BorderThickness="1"/></ControlTemplate></Button.Template></Button>
+                                <TextBox x:Name="BgHex2" Tag="2" Width="86" Margin="6,0,0,0" VerticalContentAlignment="Center" LostFocus="BgHex_Changed" KeyDown="BgHex_Key"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Presets"/>
+                        <WrapPanel x:Name="BgPresets"/>
+                        <Border x:Name="BgPreview" Height="54" CornerRadius="10" Margin="0,12,0,0" BorderBrush="{StaticResource Line}" BorderThickness="1"/>
+                        <Button Style="{StaticResource Btn}" Content="Back to the default" Click="BgReset_Click" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
+                            <Button Style="{StaticResource Btn}" Content="Open game folder" Click="OpenGame_Click"/>
+                            <Button Style="{StaticResource Btn}" Content="Open BepInEx log" Click="OpenLog_Click" Margin="8,0,0,0"/>
+                            <Button Style="{StaticResource Btn}" Content="Open my posts" Click="OpenPosts_Click" Margin="8,0,0,0"/>
+                        </StackPanel>
+                        <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,24,0,0" Foreground="{StaticResource Muted}"
+                                   Text="Mods come from Thunderstore's Gorilla Tag section (the same list r2modman uses). Anyone can post there, so only install mods you trust. Use mods in private / modded lobbies: Gorilla Tag bans mods that affect public games."/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>
