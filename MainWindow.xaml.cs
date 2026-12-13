@@ -42,7 +42,7 @@ public partial class MainWindow : Window
         ShowGameDir();
         SetupBackground();
         SetupFriends();
-        Loaded += (_, _) => { ShowModState(); RefreshLocal(); };
+        Loaded += async (_, _) => { ShowModState(); RefreshLocal(); await CheckLauncherUpdate(); };
     }
 
     // ---------------- window chrome ----------------
@@ -188,9 +188,12 @@ public partial class MainWindow : Window
         _ = CheckForUpdate();
     }
 
-    private async void Update_Click(object s, RoutedEventArgs e)
+    private async void Update_Click(object s, RoutedEventArgs e) => await RunUpdate(false);
+
+    private async Task RunUpdate(bool auto)
     {
         if (updating) return;
+        if (auto && (string.IsNullOrEmpty(settings.GameDir) || !Game.HasBepInEx(settings.GameDir) || IsGameRunning())) return;
         if (!GameReady()) return;
         if (Updater.SourceDir(settings).Length == 0 && Updater.Url(settings).Length == 0)
         {
@@ -199,14 +202,14 @@ public partial class MainWindow : Window
             return;
         }
         if (IsGameRunning()) { MessageBox.Show("Close Gorilla Tag first, then press Update.", "cup1d"); return; }
-        NavBrowse.IsChecked = true;
+        if (!auto) NavBrowse.IsChecked = true;
         updating = true;
         UpdateBtn.IsEnabled = TopUpdateBtn.IsEnabled = false;
         UpdateBox.Visibility = Visibility.Visible;
         UpdateBar.Visibility = Visibility.Visible;
         UpdateLog.Visibility = Visibility.Collapsed;
         UpdateStatus.Foreground = (Brush)FindResource("Text");
-        UpdateStatus.Text = "Updating bunnii...";
+        UpdateStatus.Text = auto ? "A new bunnii is out: updating it for you..." : "Updating bunnii...";
         var progress = new Progress<string>(t => UpdateStatus.Text = t);
         try
         {
@@ -247,9 +250,41 @@ public partial class MainWindow : Window
             if (string.IsNullOrEmpty(settings.GameDir) || !Game.HasBepInEx(settings.GameDir)) { ShowUpdateState(Updater.State.Available); return; }
             var (state, _) = await Updater.CheckAsync(settings);
             ShowUpdateState(state);
+            // Friends' launchers (no bunnii source on the PC): install new versions by themselves.
+            if (state == Updater.State.Available && Updater.SourceDir(settings).Length == 0 && !IsGameRunning())
+            {
+                checking = false;
+                await RunUpdate(true);
+            }
         }
         catch (Exception) { ShowUpdateState(Updater.State.Unknown); }
         finally { checking = false; }
+    }
+
+    // The launcher itself: when a newer cup1d Launcher is on GitHub, get it and reinstall quietly.
+    private bool launcherChecked;
+    private async Task CheckLauncherUpdate()
+    {
+        if (launcherChecked) return;
+        launcherChecked = true;
+        if (Updater.SourceDir(settings).Length > 0) return;   // the owner's PC builds its own launcher
+        var newer = await Updater.NewerLauncherAsync();
+        if (newer == null || newer.Value.url.Length == 0) return;
+        try
+        {
+            UpdateBox.Visibility = Visibility.Visible;
+            UpdateBar.Visibility = Visibility.Visible;
+            UpdateStatus.Foreground = (Brush)FindResource("Text");
+            UpdateStatus.Text = "Getting cup1d Launcher " + newer.Value.version.ToString(3) + "... it reopens by itself.";
+            string setup = await Updater.DownloadSetupAsync(newer.Value.url);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(setup, "--silent") { UseShellExecute = true });
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            UpdateBar.Visibility = Visibility.Collapsed;
+            UpdateStatus.Text = "Couldn't update the launcher: " + ex.Message;
+        }
     }
 
     private void ShowUpdateState(Updater.State st)

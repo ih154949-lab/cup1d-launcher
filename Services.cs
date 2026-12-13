@@ -480,7 +480,43 @@ public static class Updater
                 if (a is System.Reflection.AssemblyMetadataAttribute m && m.Key == "UpdateRepo" && (m.Value ?? "").Contains('/')) return m.Value!;
         }
         catch (Exception) { }
-        return "";
+        return DefaultRepo;
+    }
+
+    /// <summary>Where bunnii and launcher updates come from when nothing else is set.</summary>
+    public const string DefaultRepo = "ih154949-lab/cup1d-launcher";
+
+    /// <summary>A newer launcher on GitHub? (setup download link + version), or null.</summary>
+    public static async Task<(string url, Version version)?> NewerLauncherAsync()
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/" + BuiltFromRepo() + "/releases/latest");
+            req.Headers.UserAgent.ParseAdd("cup1d-launcher");
+            req.Headers.Accept.ParseAdd("application/vnd.github+json");
+            using var r = await http.SendAsync(req);
+            if (!r.IsSuccessStatusCode) return null;
+            using JsonDocument d = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+            string tag = (d.RootElement.GetProperty("tag_name").GetString() ?? "").TrimStart('v', 'V');
+            if (!Version.TryParse(tag, out Version? latest)) return null;
+            Version mine = typeof(Updater).Assembly.GetName().Version ?? new Version(0, 0);
+            if (new Version(latest.Major, latest.Minor, Math.Max(0, latest.Build)) <= new Version(mine.Major, mine.Minor, Math.Max(0, mine.Build))) return null;
+            foreach (JsonElement a in d.RootElement.GetProperty("assets").EnumerateArray())
+                if ((a.GetProperty("name").GetString() ?? "").EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    return (a.GetProperty("browser_download_url").GetString() ?? "", latest);
+        }
+        catch (Exception) { }
+        return null;
+    }
+
+    /// <summary>Downloads the newer setup to a temp file.</summary>
+    public static async Task<string> DownloadSetupAsync(string url)
+    {
+        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cup1d-Setup-x64-update.exe");
+        byte[] data = await http.GetByteArrayAsync(url);
+        if (data.Length < 2 || data[0] != 'M' || data[1] != 'Z') throw new Exception("the download wasn't a program");
+        await File.WriteAllBytesAsync(path, data);
+        return path;
     }
 
     /// <summary>The download link: the one in Settings, or this launcher's own GitHub releases.</summary>
