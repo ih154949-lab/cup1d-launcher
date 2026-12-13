@@ -19,6 +19,11 @@
     <Resource Include="app.png" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- "Hey cupid" voice commands (Windows speech recognition + speech). -->
+    <PackageReference Include="System.Speech" Version="9.0.0" />
+  </ItemGroup>
+
   <!-- GitHub builds pass -p:UpdateRepo=owner/repo, so the launcher knows where to get bunnii updates from. -->
   <ItemGroup Condition="'$(UpdateRepo)' != ''">
     <AssemblyMetadata Include="UpdateRepo" Value="$(UpdateRepo)" />

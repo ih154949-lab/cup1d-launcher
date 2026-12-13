@@ -92,6 +92,10 @@
                                     Margin="0,-3,-5,0" Visibility="Collapsed"/>
                         </Grid>
                     </RadioButton>
+                    <RadioButton x:Name="NavCredits" DockPanel.Dock="Bottom" Style="{StaticResource RailBtn}" GroupName="nav" ToolTip="Credits"
+                                 Checked="Nav_Checked" HorizontalAlignment="Center" Margin="0,0,0,6">
+                        <TextBlock Text="&#xE734;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                    </RadioButton>
                 </DockPanel>
             </Border>
 
@@ -519,6 +523,43 @@
                     </StackPanel>
                 </ScrollViewer>
 
+                <!-- ================= CREDITS ================= -->
+                <ScrollViewer x:Name="CreditsPage" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="18,4,18,20">
+                        <TextBlock Text="Credits" FontSize="20" FontWeight="SemiBold"/>
+                        <TextBlock Text="Who made cup1d." Foreground="{StaticResource Muted}" FontSize="12" Margin="0,2,0,0"/>
+                        
+                        <Border Background="{StaticResource Card}" CornerRadius="14" Padding="22" Margin="0,12,0,0" MaxWidth="640" HorizontalAlignment="Left">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Source="app.png" Width="48" Height="48" Margin="0,0,14,0"/>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="cup1d Launcher + bunnii" FontSize="16" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="VersionText" FontSize="11" Foreground="{StaticResource Muted}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                                <TextBlock Text="OWNERS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,16,0,6"/>
+                                <DockPanel Margin="0,0,0,6">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="＋ Add friend" Tag="MVP6N6A5|cup1d" Click="CreditAdd_Click" Padding="10,4"/>
+                                    <TextBlock VerticalAlignment="Center" FontSize="14"><Run Text="cup1d" FontWeight="SemiBold"/><Run Text="   Owner" Foreground="{StaticResource Accent}"/></TextBlock>
+                                </DockPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="＋ Add friend" Tag="XR22YTLD|treedf" Click="CreditAdd_Click" Padding="10,4"/>
+                                    <TextBlock VerticalAlignment="Center" FontSize="14"><Run Text="treedf" FontWeight="SemiBold"/><Run Text="   Owner" Foreground="{StaticResource Accent}"/></TextBlock>
+                                </DockPanel>
+                                <Border Background="#2A1E26" CornerRadius="8" Padding="12,9" Margin="0,16,0,0">
+                                    <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="#F3B6D8"
+                                               Text="Made with AI: the cup1d Launcher, bunnii, the logo and the art were made with Claude, an AI by Anthropic, working with cup1d."/>
+                                </Border>
+                                <TextBlock FontSize="12" Foreground="{StaticResource Muted}" Margin="0,16,0,0" FontFamily="Consolas">
+                                    <Run Text="Friend codes:  cup1d  MVP6-N6A5   ·   treedf  XR22-YTLD"/>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+
+                    </StackPanel>
+                </ScrollViewer>
+
                 <!-- ================= SETTINGS ================= -->
                 <ScrollViewer x:Name="SettingsPage" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="18,4,18,20" MaxWidth="720" HorizontalAlignment="Left">
@@ -548,6 +589,15 @@
                             <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Save" Margin="8,0,0,0" Click="SaveTsName_Click"/>
                             <TextBox x:Name="TsNameBox"/>
                         </DockPanel>
+                        <TextBlock Text="Hey cupid" FontSize="16" FontWeight="SemiBold" Margin="0,22,0,0"/>
+                        <DockPanel Margin="0,8,0,0">
+                            <CheckBox x:Name="VoiceBox" DockPanel.Dock="Left" Foreground="{StaticResource Text}" VerticalAlignment="Center"
+                                      Content="Voice commands" Checked="Voice_Toggled" Unchecked="Voice_Toggled" Margin="0,0,12,0"/>
+                            <TextBlock x:Name="VoiceStatus" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </DockPanel>
+                        <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,6,0,0"
+                                   Text="Say: “hey cupid, text treedf I love him” · “hey cupid, reply see you soon” · “hey cupid, read my texts” · “hey cupid, who's online” · “hey cupid, accept / decline” · “hey cupid, cancel”. Texts are read back and sent after 4 seconds, so you can cancel. Uses Windows speech recognition on this PC: nothing is recorded or sent anywhere. Works while the launcher is open (even minimized)."/>
+
                         <TextBlock Text="Background" FontSize="16" FontWeight="SemiBold" Margin="0,22,0,0"/>
                         <TextBlock Style="{StaticResource FieldLabel}" Text="Colors"/>
                         <StackPanel Orientation="Horizontal">
@@ -579,35 +629,6 @@
                         <WrapPanel x:Name="BgPresets"/>
                         <Border x:Name="BgPreview" Height="54" CornerRadius="10" Margin="0,12,0,0" BorderBrush="{StaticResource Line}" BorderThickness="1"/>
                         <Button Style="{StaticResource Btn}" Content="Back to the default" Click="BgReset_Click" HorizontalAlignment="Left" Margin="0,10,0,0"/>
-
-                        <TextBlock Text="Credits" FontSize="16" FontWeight="SemiBold" Margin="0,26,0,0"/>
-                        <Border Background="{StaticResource Card}" CornerRadius="12" Padding="18" Margin="0,8,0,0">
-                            <StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <Image Source="app.png" Width="48" Height="48" Margin="0,0,14,0"/>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="cup1d Launcher + bunnii" FontSize="16" FontWeight="SemiBold"/>
-                                        <TextBlock x:Name="VersionText" FontSize="11" Foreground="{StaticResource Muted}"/>
-                                    </StackPanel>
-                                </StackPanel>
-                                <TextBlock Text="OWNERS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,16,0,6"/>
-                                <DockPanel Margin="0,0,0,6">
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="＋ Add friend" Tag="MVP6N6A5|cup1d" Click="CreditAdd_Click" Padding="10,4"/>
-                                    <TextBlock VerticalAlignment="Center" FontSize="14"><Run Text="cup1d" FontWeight="SemiBold"/><Run Text="   Owner" Foreground="{StaticResource Accent}"/></TextBlock>
-                                </DockPanel>
-                                <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="＋ Add friend" Tag="XR22YTLD|treedf" Click="CreditAdd_Click" Padding="10,4"/>
-                                    <TextBlock VerticalAlignment="Center" FontSize="14"><Run Text="treedf" FontWeight="SemiBold"/><Run Text="   Owner" Foreground="{StaticResource Accent}"/></TextBlock>
-                                </DockPanel>
-                                <Border Background="#2A1E26" CornerRadius="8" Padding="12,9" Margin="0,16,0,0">
-                                    <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="#F3B6D8"
-                                               Text="Made with AI: the cup1d Launcher, bunnii, the logo and the art were made with Claude, an AI by Anthropic, working with cup1d."/>
-                                </Border>
-                                <TextBlock FontSize="12" Foreground="{StaticResource Muted}" Margin="0,16,0,0" FontFamily="Consolas">
-                                    <Run Text="Friend codes:  cup1d  MVP6-N6A5   ·   treedf  XR22-YTLD"/>
-                                </TextBlock>
-                            </StackPanel>
-                        </Border>
 
                         <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
                             <Button Style="{StaticResource Btn}" Content="Open game folder" Click="OpenGame_Click"/>

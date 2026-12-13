@@ -79,7 +79,8 @@ public sealed class Settings
     public List<string> BgColors { get; set; } = new();
     public string FriendCode { get; set; } = "";                     // your code (made the first time)
     public string FriendName { get; set; } = "";                     // what friends see
-    public bool HideCodes { get; set; }                              // hide friend codes on screen (yours and your friends')
+    public bool HideCodes { get; set; }
+    public bool VoiceOn { get; set; } = true;                        // "hey cupid" voice commands                              // hide friend codes on screen (yours and your friends')
     public List<FriendEntry> Friends { get; set; } = new();
     public long InboxSince { get; set; }                             // last friend-request check (unix seconds)
     public string ChatKey { get; set; } = "";                        // your private chat key (never leaves this PC)

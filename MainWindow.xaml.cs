@@ -61,6 +61,7 @@ public partial class MainWindow : Window
         PostPage.Visibility = NavPost.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = NavSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         FriendsPage.Visibility = NavFriends.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        CreditsPage.Visibility = NavCredits.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (NavFriends.IsChecked == true) { ShowFriends(); _ = FriendsTick(true); }
         if (NavInstalled.IsChecked == true) RefreshLocal();
         if (NavSettings.IsChecked == true) ShowGameDir();
@@ -382,6 +383,7 @@ public partial class MainWindow : Window
         Chat.EnsureKey(settings);
         try { VersionText.Text = "Version " + (typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0.0"); } catch (Exception) { }
         RestartChat();
+        SetupVoice();
         askTimer.Tick += (_, _) => CheckAsks();
         askTimer.Start();
         Loaded += async (_, _) => await FriendsTick(true);
@@ -446,7 +448,7 @@ public partial class MainWindow : Window
                 catch (Exception) { }
             }
             if (changed) settings.Save();
-            if (keysChanged) { keysChanged = false; RestartChat(); }
+            if (keysChanged) { keysChanged = false; RestartChat(); if (settings.VoiceOn) SetupVoice(); }
             ShowFriends();
             ShowChat();
         }
@@ -566,6 +568,7 @@ public partial class MainWindow : Window
         bool isNew = ChatStore.Add(who.code, new ChatMsg { Mine = mine, Text = m.Value.text, Time = m.Value.time > 0 ? m.Value.time : time });
         if (!isNew || mine) return;
         string name = settings.Friends.FirstOrDefault(f => f.Code == who.code)?.Name ?? m.Value.name;
+        lastTexter = who.code;
         if (chatWith == who.code && ChatBox.Visibility == Visibility.Visible && IsActive) ChatStore.MarkRead(who.code);
         else if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - time < 120)
             GameLink.Reply("msg", name.Length > 0 ? name : "Friend", "", m.Value.text);   // shows in game too
@@ -611,14 +614,120 @@ public partial class MainWindow : Window
         string text = ChatInput.Text.Trim();
         if (text.Length == 0 || chatWith.Length == 0) return;
         FriendEntry? f = settings.Friends.FirstOrDefault(x => x.Code == chatWith);
-        var p = f == null ? null : Chat.Pair(settings, f.PubKey);
-        if (p == null) { ChatNote.Text = "Can't text them yet: they need to open the newest cup1d launcher first."; return; }
-        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (f == null) return;
         ChatInput.Text = "";
-        ChatStore.Add(chatWith, new ChatMsg { Mine = true, Text = text, Time = now });
+        string err = await SendTextTo(f, text);
+        if (err.Length > 0) ChatNote.Text = err;
+    }
+
+    /// <summary>Sends a text to a friend. "" = sent, otherwise why not.</summary>
+    private async Task<string> SendTextTo(FriendEntry f, string text)
+    {
+        var p = Chat.Pair(settings, f.PubKey);
+        if (p == null) return "Can't text " + (f.Name.Length > 0 ? f.Name : "them") + " yet: they need to open the newest cup1d launcher first.";
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        ChatStore.Add(f.Code, new ChatMsg { Mine = true, Text = text, Time = now });
         ShowChat();
-        try { await Chat.Send(p.Value.topic, p.Value.key, settings.FriendCode, MyName(), text, now); }
-        catch (Exception) { ChatNote.Text = "Couldn't send that one (no internet?). Try again."; }
+        try { await Chat.Send(p.Value.topic, p.Value.key, settings.FriendCode, MyName(), text, now); return ""; }
+        catch (Exception) { return "Couldn't send that one (no internet?). Try again."; }
+    }
+
+    // ---------- "hey cupid" ----------
+    private readonly Voice voice = new();
+    private string lastTexter = "";
+    private (FriendEntry friend, string text)? pendingText;
+    private readonly DispatcherTimer sendTimer = new() { Interval = TimeSpan.FromSeconds(4) };
+    private bool voiceSetup;
+
+    private void SetupVoice()
+    {
+        if (!voiceSetup)
+        {
+            VoiceBox.IsChecked = settings.VoiceOn;
+            voiceSetup = true;
+            voice.Heard += c => Dispatcher.BeginInvoke(async () => await OnVoice(c));
+            sendTimer.Tick += async (_, _) => await SendPending();
+            Closing += (_, _) => voice.Dispose();
+        }
+        if (settings.VoiceOn) voice.Start(settings.Friends.Select(f => f.Name)); else voice.Stop();
+        VoiceStatus.Text = voice.Status;
+    }
+
+    private void Voice_Toggled(object s, RoutedEventArgs e)
+    {
+        if (!voiceSetup) return;
+        settings.VoiceOn = VoiceBox.IsChecked == true;
+        settings.Save();
+        SetupVoice();
+    }
+
+    /// <summary>Cupid answers out loud and in front of you in game.</summary>
+    private void Reply(string text)
+    {
+        voice.Say(text);
+        GameLink.Reply("say", "Cupid", "", text);
+    }
+
+    private async Task OnVoice(VoiceCommand c)
+    {
+        FriendEntry? Find(string spoken) => settings.Friends.FirstOrDefault(f => Voice.Spoken(f.Name) == spoken);
+        switch (c.Kind)
+        {
+            case "text":
+            case "reply":
+            {
+                FriendEntry? f = c.Kind == "text" ? Find(c.Name) : settings.Friends.FirstOrDefault(x => x.Code == lastTexter);
+                if (f == null) { Reply(c.Kind == "reply" ? "Nobody has texted you yet." : "I don't know who that is."); return; }
+                if (f.PubKey.Length == 0) { Reply((f.Name.Length > 0 ? f.Name : "They") + " needs the newest launcher before you can text them."); return; }
+                pendingText = (f, c.Text);
+                sendTimer.Stop(); sendTimer.Start();
+                Reply("Texting " + f.Name + ": " + c.Text + ". Say hey cupid cancel to stop.");
+                break;
+            }
+            case "cancel":
+                if (pendingText != null) { pendingText = null; sendTimer.Stop(); Reply("Okay, I won't send it."); }
+                break;
+            case "read":
+            {
+                var lines = new List<string>();
+                foreach (FriendEntry f in settings.Friends)
+                {
+                    int n = ChatStore.Unread(f.Code);
+                    if (n == 0) continue;
+                    foreach (ChatMsg m in ChatStore.With(f.Code).Where(x => !x.Mine).TakeLast(Math.Min(n, 3)))
+                        lines.Add(f.Name + " says " + m.Text);
+                    ChatStore.MarkRead(f.Code);
+                }
+                Reply(lines.Count == 0 ? "No new texts." : string.Join(". ", lines));
+                ShowFriends();
+                break;
+            }
+            case "online":
+            {
+                var on = settings.Friends.Where(f => friendStatus.TryGetValue(f.Code, out var st) && (st.status == "online" || st.status == "playing"))
+                                         .Select(f => f.Name + (friendStatus[f.Code].status == "playing" ? " is playing" : " is online")).ToList();
+                Reply(on.Count == 0 ? "None of your friends are on right now." : string.Join(", ", on) + ".");
+                break;
+            }
+            case "accept":
+                if (asks.Count == 0) { Reply("Nobody is asking for your code."); return; }
+                { var a = asks[0]; await AcceptAsk(a); Reply("Sent your friend code to " + (a.Nick.Length > 0 ? a.Nick : a.Name) + "."); }
+                break;
+            case "decline":
+                if (asks.Count == 0) { Reply("Nobody is asking for your code."); return; }
+                { var a = asks[0]; await DeclineAsk(a); Reply("Okay, I said no."); }
+                break;
+        }
+    }
+
+    private async Task SendPending()
+    {
+        sendTimer.Stop();
+        if (pendingText == null) return;
+        var (f, text) = pendingText.Value;
+        pendingText = null;
+        string err = await SendTextTo(f, text);
+        Reply(err.Length == 0 ? "Sent to " + f.Name + "." : err);
     }
 
     // ---------- credits ----------
@@ -646,7 +755,11 @@ public partial class MainWindow : Window
 
     private async void AcceptAsk_Click(object s, RoutedEventArgs e)
     {
-        if ((s as FrameworkElement)?.DataContext is not CodeAskView a) return;
+        if ((s as FrameworkElement)?.DataContext is CodeAskView a) await AcceptAsk(a);
+    }
+
+    private async Task AcceptAsk(CodeAskView a)
+    {
         asks.RemoveAll(x => x.Code == a.Code);
         string name = a.Name.Length > 0 ? a.Name : a.Nick;
         if (!settings.Friends.Any(f => f.Code == a.Code)) { settings.Friends.Add(new FriendEntry { Code = a.Code, Name = name }); settings.Save(); }
@@ -661,7 +774,11 @@ public partial class MainWindow : Window
 
     private async void DeclineAsk_Click(object s, RoutedEventArgs e)
     {
-        if ((s as FrameworkElement)?.DataContext is not CodeAskView a) return;
+        if ((s as FrameworkElement)?.DataContext is CodeAskView a) await DeclineAsk(a);
+    }
+
+    private async Task DeclineAsk(CodeAskView a)
+    {
         asks.RemoveAll(x => x.Code == a.Code);
         ShowFriends();
         try { await Friends.SendNo(a.Code, MyName()); } catch (Exception) { }
