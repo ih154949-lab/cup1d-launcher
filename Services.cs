@@ -79,6 +79,7 @@ public sealed class Settings
     public List<string> BgColors { get; set; } = new();
     public string FriendCode { get; set; } = "";                     // your code (made the first time)
     public string FriendName { get; set; } = "";                     // what friends see
+    public bool HideCodes { get; set; }                              // hide friend codes on screen (yours and your friends')
     public List<FriendEntry> Friends { get; set; } = new();
     public long InboxSince { get; set; }                             // last friend-request check (unix seconds)              // 1-3 hex colors; empty = default
     public bool BgSideways { get; set; }                             // false = top to bottom, true = side to side               // your Thunderstore team name (your posts get a Delete button)
@@ -487,7 +488,8 @@ public static class Updater
     {
         if (s.UpdateUrl.Trim().Length > 0) return s.UpdateUrl.Trim();
         string repo = BuiltFromRepo();
-        return repo.Length > 0 ? "https://github.com/" + repo + "/releases/latest/download/bunnii.dll" : "";
+        // The newest bunnii.dll lives in the launcher repo's dist folder (pushed from the owner's PC).
+        return repo.Length > 0 ? "https://raw.githubusercontent.com/" + repo + "/main/dist/bunnii.dll" : "";
     }
 
     /// <summary>Is there a newer bunnii than the one in the game?</summary>
@@ -630,7 +632,8 @@ public sealed class FriendView
     public string Name { get; init; } = "";
     public string Status { get; init; } = "offline";   // playing / online / offline
     public long LastSeen { get; init; }
-    public string CodeText => "   ·   " + Friends.Pretty(Code);
+    public bool Hidden { get; init; }
+    public string CodeText => "   ·   " + (Hidden ? "••••-••••" : Friends.Pretty(Code));
     public string StatusText => Status switch
     {
         "playing" => "Playing Gorilla Tag",
@@ -656,7 +659,8 @@ public sealed class FriendRequest
 {
     public string Code { get; init; } = "";
     public string Name { get; init; } = "";
-    public string CodeText => "  (" + Friends.Pretty(Code) + ")";
+    public bool Hidden { get; init; }
+    public string CodeText => "  (" + (Hidden ? "••••-••••" : Friends.Pretty(Code)) + ")";
 }
 
 /// <summary>

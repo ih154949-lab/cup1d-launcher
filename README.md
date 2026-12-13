@@ -7,8 +7,8 @@
 ## Download
 
 1. Go to **[Releases](../../releases/latest)**.
-2. Download **`cup1d-Launcher.exe`** (and **`bunnii.dll`** if it's there).
-3. Double-click `cup1d-Launcher.exe`. It installs itself and puts a **cup1d Launcher** shortcut on your Desktop and in the Start menu (no admin needed). You can delete the downloaded file after.
+2. Download **`cup1d-Setup-x64.exe`**.
+3. Open it and press **Install**. It adds a **cup1d Launcher** shortcut to your Desktop and Start menu (no admin needed). You can delete the setup file after.
 
 To uninstall: Windows **Settings → Apps → Installed apps → cup1d Launcher → Uninstall**.
 
@@ -30,6 +30,6 @@ Use mods in private / modded lobbies only.
 
 1. On GitHub: **Releases → Draft a new release**, pick a new tag like `v1.0.1`.
 2. Drag in the newest **`bunnii.dll`** (from `Gorilla Tag\BepInEx\plugins\bunnii`).
-3. **Publish release.** GitHub builds `cup1d-Launcher.exe` and adds it to the release in a couple of minutes (see the Actions tab).
+3. **Publish release.** GitHub builds `cup1d-Setup-x64.exe` and adds it to the release in a couple of minutes (see the Actions tab).
 
 Every launcher built by GitHub checks this repo's newest release for `bunnii.dll`, so friends' **Update** button picks it up by itself.

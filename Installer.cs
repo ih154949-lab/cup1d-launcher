@@ -22,14 +22,16 @@ public static class Installer
     private static string DesktopLink => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), AppName + ".lnk");
     private static string StartLink => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), AppName + ".lnk");
 
-    /// <summary>Called first thing. false = don't open the window (this run only installed / uninstalled).</summary>
-    public static bool Startup(string[] args)
+    public enum Mode { Launcher, Setup, Exit }
+
+    /// <summary>Called first thing: open the launcher, show the setup window (downloaded exe), or nothing.</summary>
+    public static Mode Startup(string[] args)
     {
         string me = Environment.ProcessPath ?? "";
         try
         {
-            if (Has(args, "--uninstall")) { Uninstall(); return false; }
-            if (Has(args, "--register")) { Register(); return false; }   // the build script, after copying the exe in
+            if (Has(args, "--uninstall")) { Uninstall(); return Mode.Exit; }
+            if (Has(args, "--register")) { Register(); return Mode.Exit; }   // the build script, after copying the exe in
 
             bool installed = string.Equals(Path.GetFullPath(me), Path.GetFullPath(InstalledExe), StringComparison.OrdinalIgnoreCase);
             if (installed)
@@ -37,24 +39,40 @@ public static class Installer
                 // First run after the build script / an older version: make the shortcuts. (If you delete the
                 // Desktop one yourself it stays deleted, as long as the Start menu one is there.)
                 if (!File.Exists(StartLink)) Register();
-                return true;
+                return Mode.Launcher;
             }
-            if (me.Length == 0 || !File.Exists(me)) return true;
-
-            // Running the downloaded exe: install (or update) it, then open the installed one.
-            CloseInstalled();
-            Directory.CreateDirectory(InstallDir);
-            File.Copy(me, InstalledExe, true);
-            Register();
-            Process.Start(new ProcessStartInfo(InstalledExe) { UseShellExecute = true, WorkingDirectory = InstallDir });
-            return false;
+            if (me.Length == 0 || !File.Exists(me)) return Mode.Launcher;
+            return Mode.Setup;   // the downloaded setup: show the setup window
         }
         catch (Exception e)
         {
-            // Couldn't install: just run from where it is.
             Debug.WriteLine("cup1d install: " + e.Message);
-            return true;
+            return Mode.Launcher;
         }
+    }
+
+    /// <summary>Copies this exe into the program folder (with progress 0..1) and makes the shortcuts.</summary>
+    public static void InstallFiles(string from, IProgress<double> progress, bool desktop, bool startMenu)
+    {
+        CloseInstalled();
+        Directory.CreateDirectory(InstallDir);
+        string tmp = InstalledExe + ".new";
+        using (var src = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        using (var dst = new FileStream(tmp, FileMode.Create, FileAccess.Write))
+        {
+            long total = Math.Max(1, src.Length), doneBytes = 0;
+            var buf = new byte[1 << 20];
+            int n;
+            while ((n = src.Read(buf, 0, buf.Length)) > 0)
+            {
+                dst.Write(buf, 0, n);
+                doneBytes += n;
+                progress.Report(0.95 * doneBytes / total);
+            }
+        }
+        File.Move(tmp, InstalledExe, true);
+        Register(desktop, startMenu);
+        progress.Report(1);
     }
 
     private static bool Has(string[] args, string a) => Array.Exists(args, x => string.Equals(x, a, StringComparison.OrdinalIgnoreCase));
@@ -74,10 +92,10 @@ public static class Installer
     }
 
     /// <summary>Shortcuts + the Installed apps entry.</summary>
-    public static void Register()
+    public static void Register(bool desktop = true, bool startMenu = true)
     {
-        Shortcut(DesktopLink);
-        Shortcut(StartLink);
+        if (desktop) Shortcut(DesktopLink);
+        if (startMenu) Shortcut(StartLink);
         try
         {
             using RegistryKey k = Registry.CurrentUser.CreateSubKey(UninstallKey);

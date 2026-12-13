@@ -303,7 +303,7 @@ public partial class MainWindow : Window
     private void SetupFriends()
     {
         if (Friends.Clean(settings.FriendCode).Length == 0) { settings.FriendCode = Friends.NewCode(); settings.Save(); }
-        MyCode.Text = Friends.Pretty(settings.FriendCode);
+        ShowMyCode();
         FriendNameBox.Text = settings.FriendName;
         friendTimer.Tick += async (_, _) => await FriendsTick(false);
         friendTimer.Start();
@@ -366,15 +366,30 @@ public partial class MainWindow : Window
         {
             string st = friendStatus.TryGetValue(f.Code, out var s) ? s.status : "offline";
             if (st != "playing" && st != "online") st = "offline";
-            return new FriendView { Code = f.Code, Name = f.Name.Length > 0 ? f.Name : "Friend", Status = st, LastSeen = f.LastSeen };
+            return new FriendView { Code = f.Code, Name = f.Name.Length > 0 ? f.Name : "Friend", Status = st, LastSeen = f.LastSeen, Hidden = settings.HideCodes };
         }).OrderBy(v => v.Status == "playing" ? 0 : v.Status == "online" ? 1 : 2).ThenBy(v => v.Name).ToList();
         FriendList.ItemsSource = views;
         NoFriends.Visibility = views.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         int on = views.Count(v => v.Status != "offline");
         FriendsHeader.Text = views.Count == 0 ? "FRIENDS" : "FRIENDS   ·   " + on + " online";
-        RequestList.ItemsSource = requests.ToList();
+        RequestList.ItemsSource = requests.Select(r => new FriendRequest { Code = r.Code, Name = r.Name, Hidden = settings.HideCodes }).ToList();
         FriendsDot.Visibility = on > 0 || requests.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         FriendsDot.Background = requests.Count > 0 ? (Brush)FindResource("Accent") : (Brush)FindResource("Good");
+    }
+
+    private void ShowMyCode()
+    {
+        MyCode.Text = settings.HideCodes ? "••••-••••" : Friends.Pretty(settings.FriendCode);
+        CodeHint.Text = settings.HideCodes ? "Codes hidden. Click to show them." : "Click the code to hide it (and your friends' codes)";
+    }
+
+    // Click your code (or a friend's): hide / show every friend code on screen (handy while streaming).
+    private void ToggleCodes_Click(object s, MouseButtonEventArgs e)
+    {
+        settings.HideCodes = !settings.HideCodes;
+        settings.Save();
+        ShowMyCode();
+        ShowFriends();
     }
 
     private async Task AddFriend(string raw, string knownName)
@@ -382,11 +397,12 @@ public partial class MainWindow : Window
         string code = Friends.Clean(raw);
         if (code.Length == 0) { AddStatus.Text = "That doesn't look like a friend code (8 letters / numbers, like ABCD-2345)."; return; }
         if (code == settings.FriendCode) { AddStatus.Text = "That's your own code."; return; }
+        string shown = settings.HideCodes ? "••••-••••" : Friends.Pretty(code);
         if (settings.Friends.Any(f => f.Code == code)) { AddStatus.Text = "Already your friend."; return; }
         settings.Friends.Add(new FriendEntry { Code = code, Name = knownName });
         settings.Save();
         requests.RemoveAll(r => r.Code == code);
-        AddStatus.Text = "Added " + Friends.Pretty(code) + ". They'll see a friend request in their launcher.";
+        AddStatus.Text = "Added " + shown + ". They'll see a friend request in their launcher.";
         AddCodeBox.Text = "";
         ShowFriends();
         try { await Friends.SendAdd(code, settings.FriendCode, MyName()); } catch (Exception) { AddStatus.Text = "Added, but couldn't reach the internet to tell them."; }
@@ -422,7 +438,7 @@ public partial class MainWindow : Window
 
     private void CopyCode_Click(object s, RoutedEventArgs e)
     {
-        try { Clipboard.SetText(Friends.Pretty(settings.FriendCode)); AddStatus.Text = "Copied your code: " + Friends.Pretty(settings.FriendCode); } catch (Exception) { }
+        try { Clipboard.SetText(Friends.Pretty(settings.FriendCode)); AddStatus.Text = settings.HideCodes ? "Copied your code." : "Copied your code: " + Friends.Pretty(settings.FriendCode); } catch (Exception) { }
     }
 
     private async void SaveFriendName_Click(object s, RoutedEventArgs e)
