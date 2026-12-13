@@ -1,4 +1,4 @@
-# Builds "cup1d-Launcher.exe" on GitHub and attaches it to every release you publish,
+# Builds "cup1d-Setup-x64.exe" on GitHub and attaches it to every release you publish,
 # so people can download it from the Releases page and just run it (no .NET install needed).
 name: Build cup1d Launcher
 
@@ -21,21 +21,26 @@ jobs:
           dotnet-version: '9.0.x'
 
       - name: Build the exe
-        run: dotnet publish cup1d.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:UpdateRepo=${{ github.repository }} -o out
+        shell: pwsh
+        run: |
+          # The release tag (v1.2.3) becomes the launcher's version, so older launchers know to update.
+          $v = "${{ github.event.release.tag_name }}".TrimStart('v', 'V')
+          if (-not ($v -as [version])) { $v = "1.0.0" }
+          dotnet publish cup1d.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:UpdateRepo=${{ github.repository }} -p:Version=$v -o out
 
       - name: Name it
         shell: pwsh
-        run: Rename-Item out/cup1d.exe "cup1d-Launcher.exe"
+        run: Rename-Item out/cup1d.exe "cup1d-Setup-x64.exe"
 
       - name: Attach it to the release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" out/cup1d-Launcher.exe --clobber --repo ${{ github.repository }}
+        run: gh release upload "${{ github.event.release.tag_name }}" out/cup1d-Setup-x64.exe --clobber --repo ${{ github.repository }}
 
       - name: Keep it as a download (when run by hand)
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
-          name: cup1d-Launcher
-          path: out/cup1d-Launcher.exe
+          name: cup1d-Setup-x64
+          path: out/cup1d-Setup-x64.exe
