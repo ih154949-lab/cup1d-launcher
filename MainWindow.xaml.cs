@@ -66,13 +66,15 @@ public partial class MainWindow : Window
         FriendsPage.Visibility = NavFriends.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         CreditsPage.Visibility = NavCredits.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         ConnectionsPage.Visibility = NavConnections.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        CupidPage.Visibility = NavCupid.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (NavCupid.IsChecked == true) { SetupCupidChat(); ShowCupidHeader(); CupidBox.Focus(); ScrollCupid(); }
         if (NavConnections.IsChecked == true) ShowConnections();
         if (NavFriends.IsChecked == true) { ShowFriends(); _ = FriendsTick(true); }
         if (NavInstalled.IsChecked == true) RefreshLocal();
         if (NavSettings.IsChecked == true) { ShowGameDir(); RefreshLocal(); ShowHomeFx(); }
         if (NavBrowse.IsChecked == true) { ShowModState(); RefreshLocal(); ShowHomeFx(); }
         // Slide the page you picked in.
-        foreach (FrameworkElement pg in new FrameworkElement[] { BrowsePage, InstalledPage, FeedPage, PostPage, SettingsPage, FriendsPage, CreditsPage, ConnectionsPage })
+        foreach (FrameworkElement pg in new FrameworkElement[] { BrowsePage, InstalledPage, FeedPage, PostPage, SettingsPage, FriendsPage, CreditsPage, ConnectionsPage, CupidPage })
             if (pg.Visibility == Visibility.Visible) UiAnim.PageIn(pg);
     }
 
@@ -709,7 +711,8 @@ public partial class MainWindow : Window
         {
             VoiceBox.IsChecked = settings.VoiceOn;
             voiceSetup = true;
-            voice.Heard += c => Dispatcher.BeginInvoke(async () => await OnVoice(c));
+            SetupCupidChat();
+            voice.Heard += c => Dispatcher.BeginInvoke(async () => { ChatMine(lastHeard.Length > 0 ? lastHeard : c.Text, true); lastHeard = ""; await OnVoice(c); });
             voice.Woke += () => Dispatcher.BeginInvoke(() =>
             {
                 GameLink.Reply("listen", "Cupid", "", "");       // floating logo in game: "listening..."
@@ -838,7 +841,7 @@ public partial class MainWindow : Window
 
     private void CupidSource_Click(object s, System.Windows.Navigation.RequestNavigateEventArgs e)
     {
-        try { Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true }); } catch (Exception) { }
+        try { if (e.Uri != null && e.Uri.IsAbsoluteUri) Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true }); } catch (Exception) { }
         e.Handled = true;
     }
 
@@ -856,6 +859,7 @@ public partial class MainWindow : Window
     private async void Reply(string text, string src = "", string srcName = "")
     {
         CupidState("said", text, src, srcName);
+        ChatCupid(text, src, srcName);
         string shownSrc = src.Length > 0 ? (srcName.Length > 0 ? srcName : new Uri(src).Host) : "";
         if (!settings.CupidTalks)
         {
@@ -895,6 +899,7 @@ public partial class MainWindow : Window
             }
             case "ask":
             {
+                if (CupidSkill(c.Text)) break;
                 GameLink.Reply("think", "Cupid", "", c.Text);       // spinning logo in game while it looks it up
                 CupidState("thinking… “" + c.Text + "”");
                 Answer a = await Ask.Question(c.Text, MyName());
@@ -931,6 +936,7 @@ public partial class MainWindow : Window
                 break;
             case "cancel":
                 if (pendingText != null) { pendingText = null; sendTimer.Stop(); Reply("Okay, I won't send it."); }
+                else Reply("Nothing to cancel.");
                 break;
             case "read":
             {

@@ -141,7 +141,7 @@ public static class HomeFx
         return "";
     }
 
-    public static void Write(Settings s)
+    public static void Write(Settings s, string joinCode = "")
     {
         try
         {
@@ -152,6 +152,7 @@ public static class HomeFx
                 ["skyBrightness"] = Math.Round(s.SkyBrightness, 2), ["skySpin"] = Math.Round(s.SkySpin, 1),
             };
             foreach (var o in Owner) d[o.key] = s.Fx.Contains(o.key);
+            if (joinCode.Length > 0) d["joinCode"] = joinCode;
             Directory.CreateDirectory(GameLink.Dir);
             File.WriteAllText(Path.Combine(GameLink.Dir, "home.json"), JsonSerializer.Serialize(d));
         }
