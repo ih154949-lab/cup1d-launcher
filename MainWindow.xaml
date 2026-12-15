@@ -70,13 +70,13 @@
                                      Checked="Nav_Checked">
                             <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
                         </RadioButton>
-                        <RadioButton x:Name="NavFeed" Style="{StaticResource RailBtn}" GroupName="nav" ToolTip="People's posts" Checked="Nav_Checked">
+                        <RadioButton x:Name="NavFeed" Visibility="Collapsed" Style="{StaticResource RailBtn}" GroupName="nav" ToolTip="People's posts" Checked="Nav_Checked">
                             <TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
                         </RadioButton>
                         <RadioButton x:Name="NavInstalled" Style="{StaticResource RailBtn}" GroupName="nav" ToolTip="Your mods" Checked="Nav_Checked">
                             <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
                         </RadioButton>
-                        <RadioButton x:Name="NavPost" Style="{StaticResource RailBtn}" GroupName="nav" ToolTip="Post a mod" Checked="Nav_Checked">
+                        <RadioButton x:Name="NavPost" Visibility="Collapsed" Style="{StaticResource RailBtn}" GroupName="nav" ToolTip="Post a mod" Checked="Nav_Checked">
                             <TextBlock Text="&#xE898;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
                         </RadioButton>
                     </StackPanel>
@@ -772,18 +772,20 @@
                         </DockPanel>
                         <TextBlock x:Name="BepStatus" Margin="0,8,0,0" FontSize="12"/>
 
-                        <TextBlock Style="{StaticResource FieldLabel}" Text="bunnii source folder (on the PC that makes bunnii: Update builds it from here)"/>
-                        <DockPanel>
+                        <TextBlock x:Name="SourceLabel" Style="{StaticResource FieldLabel}" Text="bunnii source folder (on the PC that makes bunnii: Update builds it from here)"/>
+                        <DockPanel x:Name="SourceRow">
                             <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Browse..." Margin="8,0,0,0" Click="PickSource_Click"/>
                             <TextBox x:Name="SourceBox" IsReadOnly="True"/>
                         </DockPanel>
-                        <TextBlock Style="{StaticResource FieldLabel}" Text="Download link (for friends: a direct link to bunnii.dll or a .zip with it, e.g. a GitHub release)"/>
-                        <DockPanel>
+                        <TextBlock Style="{StaticResource FieldLabel}" Visibility="Collapsed" Text="Download link"/>
+                        <DockPanel Visibility="Collapsed">
                             <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Save" Margin="8,0,0,0" Click="SaveUrl_Click"/>
                             <TextBox x:Name="UrlBox"/>
                         </DockPanel>
-                        <TextBlock Style="{StaticResource FieldLabel}" Text="Your Thunderstore name (the team you post as; your posts get a Delete button)"/>
-                        <DockPanel>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Updates"/>
+                        <TextBlock x:Name="AutoUpdateText" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}"
+                                   Text="Automatic: the launcher connects to the cup1d server (GitHub) by itself and installs new versions of bunnii and the launcher when the game is closed. Nothing to set up."/>
+                        <DockPanel Visibility="Collapsed">
                             <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Save" Margin="8,0,0,0" Click="SaveTsName_Click"/>
                             <TextBox x:Name="TsNameBox"/>
                         </DockPanel>
@@ -881,10 +883,10 @@
                         <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
                             <Button Style="{StaticResource Btn}" Content="Open game folder" Click="OpenGame_Click"/>
                             <Button Style="{StaticResource Btn}" Content="Open BepInEx log" Click="OpenLog_Click" Margin="8,0,0,0"/>
-                            <Button Style="{StaticResource Btn}" Content="Open my posts" Click="OpenPosts_Click" Margin="8,0,0,0"/>
+                            <Button Style="{StaticResource Btn}" Content="Open my posts" Click="OpenPosts_Click" Margin="8,0,0,0" Visibility="Collapsed"/>
                         </StackPanel>
                         <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,24,0,0" Foreground="{StaticResource Muted}"
-                                   Text="Mods come from Thunderstore's Gorilla Tag section (the same list r2modman uses). Anyone can post there, so only install mods you trust. Use mods in private / modded lobbies: Gorilla Tag bans mods that affect public games."/>
+                                   Text="Only use mods you trust, and use mods in private / modded lobbies: Gorilla Tag bans mods that affect public games."/>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>

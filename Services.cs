@@ -540,7 +540,7 @@ public static class Updater
     /// <summary>The download link: the one in Settings, or this launcher's own GitHub releases.</summary>
     public static string Url(Settings s)
     {
-        if (s.UpdateUrl.Trim().Length > 0) return s.UpdateUrl.Trim();
+        // Always the cup1d server (GitHub): nobody has to paste a link (an old saved link is ignored).
         string repo = BuiltFromRepo();
         // The newest bunnii.dll lives in the launcher repo's dist folder (pushed from the owner's PC).
         return repo.Length > 0 ? "https://raw.githubusercontent.com/" + repo + "/main/dist/bunnii.dll" : "";

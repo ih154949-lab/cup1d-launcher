@@ -43,6 +43,9 @@ public partial class MainWindow : Window
         SetupBackground();
         SetupFriends();
         Loaded += async (_, _) => { ShowModState(); RefreshLocal(); await CheckLauncherUpdate(); };
+        // Stay connected: look for a new launcher every 30 minutes too (bunnii is checked every 5), while the game is closed.
+        launcherTimer.Tick += async (_, _) => { if (IsGameRunning()) return; launcherChecked = false; await CheckLauncherUpdate(); };
+        launcherTimer.Start();
         Closing += OnClosingUpdate;
     }
 
@@ -300,6 +303,7 @@ public partial class MainWindow : Window
 
     // The launcher itself: when a newer cup1d Launcher is on GitHub, get it and reinstall quietly.
     private bool launcherChecked;
+    private readonly DispatcherTimer launcherTimer = new() { Interval = TimeSpan.FromMinutes(30) };
     private async Task CheckLauncherUpdate()
     {
         if (launcherChecked) return;
@@ -1559,6 +1563,8 @@ public partial class MainWindow : Window
         BepStatus.Foreground = bep ? (Brush)FindResource("Good") : new SolidColorBrush(Color.FromRgb(0xFF, 0x7A, 0x8A));
         string src = Updater.SourceDir(settings);
         SourceBox.Text = src.Length > 0 ? src : "(none on this PC)";
+        // Only the PC that makes bunnii needs the source folder; everyone else just gets updates.
+        SourceLabel.Visibility = SourceRow.Visibility = src.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (UrlBox.Text.Length == 0) UrlBox.Text = settings.UpdateUrl;
         if (settings.UpdateUrl.Length == 0 && Updater.BuiltFromRepo().Length > 0)
             UrlBox.Tag = "Leave empty to use " + Updater.Url(settings);
