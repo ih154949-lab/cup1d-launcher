@@ -711,6 +711,8 @@ public sealed class FriendView
     public long LastSeen { get; init; }
     public bool Hidden { get; init; }
     public int Unread { get; init; }
+    public string Role { get; init; } = "";               // owner access: "creator" / "owner" / ""
+    public string RoleText => Role == "creator" ? "   ♛ Creator" : Role == "owner" ? "   ♛ Owner" : "";
     public string Extra { get; init; } = "";             // ♫ what they're listening to · TikTok @name
     public Visibility ExtraVisibility => Extra.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string ChatText => Unread > 0 ? "💬 " + Unread + " new" : "💬 Text";

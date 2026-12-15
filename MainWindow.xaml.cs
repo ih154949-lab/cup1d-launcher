@@ -389,6 +389,10 @@ public partial class MainWindow : Window
         askTimer.Tick += (_, _) => { CheckAsks(); CheckCalls(); };
         askTimer.Start();
         SetupConnections();
+        // Owner access: check the list now and every 10 minutes.
+        Loaded += async (_, _) => await RefreshAccess();
+        accessTimer.Tick += async (_, _) => await RefreshAccess();
+        accessTimer.Start();
         Loaded += async (_, _) => await FriendsTick(true);
         Closing += (_, _) =>
         {
@@ -468,7 +472,7 @@ public partial class MainWindow : Window
             if (st != "offline" && Friends.Extras.TryGetValue(f.Code, out var ex))
                 extra = string.Join("   ·   ", new[] { ex.music.Length > 0 ? "♫ " + ex.music : "", ex.tiktok.Length > 0 ? "TikTok @" + ex.tiktok : "" }.Where(x => x.Length > 0));
             else if (Friends.Extras.TryGetValue(f.Code, out var ex2) && ex2.tiktok.Length > 0) extra = "TikTok @" + ex2.tiktok;
-            return new FriendView { Extra = extra, Code = f.Code, Name = f.Shown, RealName = f.Nick.Trim().Length > 0 && f.Name.Length > 0 ? f.Name : "", Status = st, LastSeen = f.LastSeen, Hidden = settings.HideCodes, Unread = ChatStore.Unread(f.Code) };
+            return new FriendView { Role = Access.RoleOf(f.Code), Extra = extra, Code = f.Code, Name = f.Shown, RealName = f.Nick.Trim().Length > 0 && f.Name.Length > 0 ? f.Name : "", Status = st, LastSeen = f.LastSeen, Hidden = settings.HideCodes, Unread = ChatStore.Unread(f.Code) };
         }).OrderBy(v => v.Status == "playing" ? 0 : v.Status == "online" ? 1 : 2).ThenBy(v => v.Name).ToList();
         FriendList.ItemsSource = views;
         GameLink.WriteFriends(views.Select(v => (v.Code, settings.Friends.FirstOrDefault(f => f.Code == v.Code)?.Shown ?? v.Name, v.Status)));
@@ -886,6 +890,17 @@ public partial class MainWindow : Window
         pendingText = null;
         string err = await SendTextTo(f, text);
         Reply(err.Length == 0 ? "Sent to " + f.Shown + "." : err);
+    }
+
+    // ---------- owner access ----------
+    private readonly DispatcherTimer accessTimer = new() { Interval = TimeSpan.FromMinutes(10) };
+
+    private async Task RefreshAccess()
+    {
+        await Access.Refresh(settings.FriendCode);
+        OwnerBadge.Visibility = Access.IsOwner ? Visibility.Visible : Visibility.Collapsed;
+        OwnerBadgeText.Text = Access.MyRole == "creator" ? "♛ CREATOR" : "♛ OWNER";
+        ShowFriends();
     }
 
     // ---------- calls between friends (the call watch in game) ----------
