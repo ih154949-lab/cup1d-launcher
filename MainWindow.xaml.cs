@@ -1038,15 +1038,21 @@ public partial class MainWindow : Window
         if ((s as FrameworkElement)?.DataContext is not FxItem it) return;
         if (it.Key == "cupid")
         {
-            VoiceBox.IsChecked = !settings.VoiceOn;   // the Settings switch does the rest (saves, starts / stops listening)
-            ShowHomeFx();
+            SwitchAnim.Flip(s, () =>
+            {
+                VoiceBox.IsChecked = !settings.VoiceOn;   // the Settings switch does the rest (saves, starts / stops listening)
+                ShowHomeFx();
+            });
             return;
         }
-        if (it.Locked) { MessageBox.Show(it.Title + " is for owners only.\nAsk cup1d for owner access.", "cup1d"); return; }
-        if (!settings.Fx.Remove(it.Key)) settings.Fx.Add(it.Key);
-        settings.Save();
-        HomeFx.Write(settings);
-        ShowHomeFx();
+        if (it.Locked) { SwitchAnim.Shake(s); MessageBox.Show(it.Title + " is for owners only.\nAsk cup1d for owner access.", "cup1d"); return; }
+        SwitchAnim.Flip(s, () =>
+        {
+            if (!settings.Fx.Remove(it.Key)) settings.Fx.Add(it.Key);
+            settings.Save();
+            HomeFx.Write(settings);
+            ShowHomeFx();
+        });
     }
 
     private void Sky_Changed(object s, RoutedEventArgs e)
@@ -1476,9 +1482,13 @@ public partial class MainWindow : Window
     private void LocalToggle_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not LocalMod m) return;
-        if (IsGameRunning()) { MessageBox.Show("Close Gorilla Tag first.", "cup1d"); return; }
-        try { Local.Toggle(m); } catch (Exception ex) { MessageBox.Show(ex.Message, "cup1d"); }
-        RefreshLocal();
+        if (IsGameRunning()) { SwitchAnim.Shake(sender); MessageBox.Show("Close Gorilla Tag first.", "cup1d"); return; }
+        void Do()
+        {
+            try { Local.Toggle(m); } catch (Exception ex) { MessageBox.Show(ex.Message, "cup1d"); }
+            RefreshLocal();
+        }
+        if (sender is Button) SwitchAnim.Flip(sender, Do); else Do();   // the switches slide; the "Turn on/off" buttons just do it
     }
 
     private void LocalRemove_Click(object sender, RoutedEventArgs e)
