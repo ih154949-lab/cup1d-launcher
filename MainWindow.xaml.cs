@@ -69,7 +69,7 @@ public partial class MainWindow : Window
         if (NavConnections.IsChecked == true) ShowConnections();
         if (NavFriends.IsChecked == true) { ShowFriends(); _ = FriendsTick(true); }
         if (NavInstalled.IsChecked == true) RefreshLocal();
-        if (NavSettings.IsChecked == true) ShowGameDir();
+        if (NavSettings.IsChecked == true) { ShowGameDir(); RefreshLocal(); ShowHomeFx(); }
         if (NavBrowse.IsChecked == true) { ShowModState(); RefreshLocal(); ShowHomeFx(); }
     }
 
@@ -1020,6 +1020,16 @@ public partial class MainWindow : Window
             items.Add(new FxItem { Key = o.key, Title = o.title, Desc = o.desc, Glyph = o.glyph, Group = o.group, Tile = o.tile,
                                    OwnerOnly = true, Locked = !owner, On = settings.Fx.Contains(o.key) });
         FxList.ItemsSource = items;
+        // The same things in Settings.
+        SetFxList.ItemsSource = items.Where(i => i.Key != "cupid").ToList();
+        SetFxLocked.Visibility = owner ? Visibility.Collapsed : Visibility.Visible;
+        var names = HomeFx.SkyPictures(settings.SkyPicture).Select(p => p.Label).ToList();
+        SetSkyPick.ItemsSource = names;
+        SetSkyPick.SelectedItem = settings.SkyPicture.Length == 0 ? "Game's sky" : names.FirstOrDefault(n => string.Equals(n, settings.SkyPicture, StringComparison.OrdinalIgnoreCase)) ?? "Game's sky";
+        SetSkySun.IsChecked = settings.SkySun;
+        SetSkyStars.IsChecked = settings.SkyStars;
+        SetSkyBright.Value = Math.Clamp(settings.SkyBrightness, 0.2, 1);
+        SetSkySpin.Value = Math.Clamp(settings.SkySpin, 0, 10);
         homeFxBusy = false;
     }
 
@@ -1051,6 +1061,23 @@ public partial class MainWindow : Window
     }
     private void Sky_Up(object s, MouseButtonEventArgs e) => Sky_Changed(s, e);
     private void Sky_Lost(object s, MouseEventArgs e) => Sky_Changed(s, e);
+
+    // Settings copy of the sky controls.
+    private void SetSky_Changed(object s, RoutedEventArgs e)
+    {
+        if (homeFxBusy || SetSkySun == null || SetSkyPick == null) return;
+        if (SetSkyPick.SelectedItem is string pick) settings.SkyPicture = pick == "Game's sky" ? "" : pick;
+        settings.SkySun = SetSkySun.IsChecked == true;
+        settings.SkyStars = SetSkyStars.IsChecked == true;
+        settings.SkyBrightness = SetSkyBright.Value;
+        settings.SkySpin = SetSkySpin.Value;
+        settings.Save();
+        HomeFx.Write(settings);
+        ShowHomeFx();
+    }
+    private void SetSkyPick_Changed(object s, SelectionChangedEventArgs e) => SetSky_Changed(s, e);
+    private void SetSky_Up(object s, MouseButtonEventArgs e) => SetSky_Changed(s, e);
+    private void SetSky_Lost(object s, MouseEventArgs e) => SetSky_Changed(s, e);
 
     private void SkyPick_Click(object s, RoutedEventArgs e)
     {
@@ -1442,6 +1469,7 @@ public partial class MainWindow : Window
         List<LocalMod> mods = Directory.Exists(settings.GameDir) ? Local.List(settings.GameDir) : new List<LocalMod>();
         LocalList.ItemsSource = mods;
         HomeModList.ItemsSource = mods;
+        SetModList.ItemsSource = mods;   // the same switches in Settings
         HomeNoMods.Visibility = mods.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 

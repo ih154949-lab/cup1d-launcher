@@ -789,6 +789,75 @@
                             <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Save" Margin="8,0,0,0" Click="SaveTsName_Click"/>
                             <TextBox x:Name="TsNameBox"/>
                         </DockPanel>
+                        <!-- ===== Home page settings (same switches as Home) ===== -->
+                        <TextBlock Text="Home page" FontSize="16" FontWeight="SemiBold" Margin="0,22,0,0"/>
+                        <TextBlock Text="Everything on the Home page. Changing it here changes it there too." FontSize="12" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
+
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Your mods (turn on / off; close Gorilla Tag first)"/>
+                        <ItemsControl x:Name="SetModList" MaxWidth="640" HorizontalAlignment="Left">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,0,0,6" Width="420">
+                                        <Button DockPanel.Dock="Right" Click="LocalToggle_Click" Cursor="Hand" VerticalAlignment="Center">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Grid>
+                                                        <Border Width="38" Height="20" CornerRadius="10" Background="{Binding SwitchBrush}">
+                                                            <Ellipse Width="14" Height="14" Fill="White" HorizontalAlignment="{Binding KnobSide}" Margin="3,0"/>
+                                                        </Border>
+                                                        
+                                                    </Grid>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                        <TextBlock Text="{Binding Name}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding StatusLine}" FontSize="11" Foreground="{Binding StatusBrush}" VerticalAlignment="Center" Margin="8,0,10,0"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Custom sky (everyone)"/>
+                        <StackPanel Orientation="Horizontal">
+                            <ComboBox x:Name="SetSkyPick" Width="260" Foreground="#16161B" SelectionChanged="SetSkyPick_Changed"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="#16161B"/></DataTemplate></ComboBox.ItemTemplate></ComboBox>
+                            <CheckBox x:Name="SetSkySun" Content="Sun" Foreground="{StaticResource Text}" Margin="14,0,0,0" VerticalAlignment="Center" Checked="SetSky_Changed" Unchecked="SetSky_Changed"/>
+                            <CheckBox x:Name="SetSkyStars" Content="Stars" Foreground="{StaticResource Text}" Margin="14,0,0,0" VerticalAlignment="Center" Checked="SetSky_Changed" Unchecked="SetSky_Changed"/>
+                            <Button Style="{StaticResource Btn}" Content="Open skies folder" Click="SkyFolder_Click" Margin="14,0,0,0"/>
+                        </StackPanel>
+                        <Grid Margin="0,8,0,0" MaxWidth="640" HorizontalAlignment="Left">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="220"/><ColumnDefinition Width="24"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="Brightness" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <Slider x:Name="SetSkyBright" Grid.Column="1" Minimum="0.2" Maximum="1" VerticalAlignment="Center" PreviewMouseUp="SetSky_Up" LostMouseCapture="SetSky_Lost"/>
+                            <TextBlock Grid.Column="3" Text="Spin" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <Slider x:Name="SetSkySpin" Grid.Column="4" Minimum="0" Maximum="10" VerticalAlignment="Center" PreviewMouseUp="SetSky_Up" LostMouseCapture="SetSky_Lost"/>
+                        </Grid>
+
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="GFX &amp; VFX (owners only)"/>
+                        <ItemsControl x:Name="SetFxList" MaxWidth="640" HorizontalAlignment="Left">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,0,0,6" Width="420" Opacity="{Binding CardOpacity}">
+                                        <Button DockPanel.Dock="Right" Click="Fx_Click" Cursor="Hand" VerticalAlignment="Center">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Grid>
+                                                        <Border Width="38" Height="20" CornerRadius="10" Background="{Binding SwitchBrush}">
+                                                            <Ellipse Width="14" Height="14" Fill="White" HorizontalAlignment="{Binding KnobSide}" Margin="3,0"/>
+                                                        </Border>
+                                                        <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#2A2A33" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding LockVisibility}" Margin="4,0,0,0"/>
+                                                    </Grid>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                        <TextBlock Text="{Binding Title}" FontSize="13" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding GroupText}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                        <TextBlock Text="{Binding Desc}" FontSize="11" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,10,0" TextTrimming="CharacterEllipsis"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock x:Name="SetFxLocked" Text="🔒 GFX &amp; VFX are for owners. Ask cup1d for owner access." FontSize="11" Foreground="#FFC94D" Margin="0,2,0,0"/>
+
                         <TextBlock Text="Hey cupid" FontSize="16" FontWeight="SemiBold" Margin="0,22,0,0"/>
                         <DockPanel Margin="0,8,0,0">
                             <CheckBox x:Name="VoiceBox" DockPanel.Dock="Left" Foreground="{StaticResource Text}" VerticalAlignment="Center"
@@ -829,7 +898,7 @@
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Get more voices" Margin="8,0,0,0" Click="MoreVoices_Click"/>
                             <Button DockPanel.Dock="Right" Style="{StaticResource AccentBtn}" Content="▶ Test" Margin="8,0,0,0" Click="TestVoice_Click"/>
-                            <ComboBox x:Name="VoicePick" SelectionChanged="VoicePick_Changed"/>
+                            <ComboBox x:Name="VoicePick" Foreground="#16161B" SelectionChanged="VoicePick_Changed"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="#16161B"/></DataTemplate></ComboBox.ItemTemplate></ComboBox>
                         </DockPanel>
                         <Grid Margin="0,8,0,0" MaxWidth="640" HorizontalAlignment="Left">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="220"/><ColumnDefinition Width="24"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
