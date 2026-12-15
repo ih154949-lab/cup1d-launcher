@@ -205,6 +205,103 @@
                         </ItemsControl>
                         <TextBlock x:Name="HomeNoMods" Text="No mods in BepInEx\plugins yet." FontSize="12" Foreground="{StaticResource Muted}" Visibility="Collapsed"/>
 
+                        <!-- ===== Effects & sky ===== -->
+                        <DockPanel Margin="0,18,0,8">
+                            <TextBlock Style="{StaticResource H}" Text="SKY, GFX &amp; VFX" Margin="0" VerticalAlignment="Center"/>
+                            <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" FontSize="11" Foreground="{StaticResource Muted}" VerticalAlignment="Center"
+                                       Text="Changes show in game right away · only you see them"/>
+                        </DockPanel>
+                        <Border Background="{StaticResource Card}" CornerRadius="14" Padding="16" Margin="0,0,8,10">
+                            <StackPanel>
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <CheckBox x:Name="SkySunBox" Content="Sun" Foreground="{StaticResource Text}" Margin="0,0,14,0" VerticalAlignment="Center" Checked="Sky_Changed" Unchecked="Sky_Changed"/>
+                                        <CheckBox x:Name="SkyStarsBox" Content="Stars" Foreground="{StaticResource Text}" Margin="0,0,14,0" VerticalAlignment="Center" Checked="Sky_Changed" Unchecked="Sky_Changed"/>
+                                        <Button Style="{StaticResource Btn}" Content="Open skies folder" Click="SkyFolder_Click"/>
+                                    </StackPanel>
+                                    <Border Width="44" Height="44" CornerRadius="12" Margin="0,0,12,0">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#6EB6FF" Offset="0"/>
+                                                <GradientStop Color="#3A4FB8" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                        <TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" FontSize="20" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Custom Sky" FontSize="15" FontWeight="SemiBold"/>
+                                        <TextBlock Text="For everyone · pick a picture to put it in the sky (put your own in Pictures\bunnii\skies)" FontSize="11" Foreground="{StaticResource Muted}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <ItemsControl x:Name="SkyList" Margin="0,12,0,0">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Click="SkyPick_Click" Cursor="Hand" Margin="0,0,8,8" ToolTip="{Binding Label}">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <StackPanel Width="128">
+                                                            <Border Height="64" CornerRadius="8" BorderThickness="2" BorderBrush="{Binding Border}" Background="{Binding Fill}" ClipToBounds="True">
+                                                                <Image Source="{Binding Thumb}" Stretch="UniformToFill"/>
+                                                            </Border>
+                                                            <TextBlock Text="{Binding Label}" FontSize="11" Margin="2,4,0,0" TextTrimming="CharacterEllipsis"/>
+                                                        </StackPanel>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Grid Margin="0,4,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="24"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <TextBlock Text="Brightness" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <Slider x:Name="SkyBright" Grid.Column="1" Minimum="0.2" Maximum="1" VerticalAlignment="Center" PreviewMouseUp="Sky_Up" LostMouseCapture="Sky_Lost"/>
+                                    <TextBlock Grid.Column="3" Text="Spin" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <Slider x:Name="SkySpinBar" Grid.Column="4" Minimum="0" Maximum="10" VerticalAlignment="Center" PreviewMouseUp="Sky_Up" LostMouseCapture="Sky_Lost"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <ItemsControl x:Name="FxList">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource Card}" CornerRadius="14" Padding="14,12" Margin="0,0,8,8" Width="340" Opacity="{Binding CardOpacity}">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Click="Fx_Click" Cursor="Hand" VerticalAlignment="Center">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Grid>
+                                                            <Border Width="44" Height="24" CornerRadius="12" Background="{Binding SwitchBrush}">
+                                                                <Ellipse Width="18" Height="18" Fill="White" HorizontalAlignment="{Binding KnobSide}" Margin="3,0"/>
+                                                            </Border>
+                                                            <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#2A2A33" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                       Visibility="{Binding LockVisibility}" Margin="6,0,0,0"/>
+                                                        </Grid>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                            <Border Width="44" Height="44" CornerRadius="12" Background="{Binding TileBrush}" Margin="0,0,12,0">
+                                                <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="20" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"/>
+                                                    <Border Background="#26FFFFFF" CornerRadius="5" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding GroupText}" FontSize="9" FontWeight="Bold" Foreground="{StaticResource Muted}"/>
+                                                    </Border>
+                                                    <Border Background="#33FFC94D" CornerRadius="5" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding OwnerVisibility}">
+                                                        <TextBlock Text="♛ OWNER" FontSize="9" FontWeight="Bold" Foreground="#FFC94D"/>
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Desc}" FontSize="11" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="🔒 Owner only" FontSize="11" Foreground="#FFC94D" Visibility="{Binding LockVisibility}"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
                         <TextBlock Style="{StaticResource H}" Text="QUICK"/>
                         <WrapPanel>
                             <Button Style="{StaticResource Btn}" Content="Your mods" Click="GoMods_Click" Margin="0,0,8,8"/>

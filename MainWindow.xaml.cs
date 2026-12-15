@@ -67,7 +67,7 @@ public partial class MainWindow : Window
         if (NavFriends.IsChecked == true) { ShowFriends(); _ = FriendsTick(true); }
         if (NavInstalled.IsChecked == true) RefreshLocal();
         if (NavSettings.IsChecked == true) ShowGameDir();
-        if (NavBrowse.IsChecked == true) { ShowModState(); RefreshLocal(); }
+        if (NavBrowse.IsChecked == true) { ShowModState(); RefreshLocal(); ShowHomeFx(); }
     }
 
     private void GoPost_Click(object s, RoutedEventArgs e) => NavPost.IsChecked = true;
@@ -708,7 +708,7 @@ public partial class MainWindow : Window
                 GameLink.Reply("listen", "Cupid", "", "");       // floating logo in game: "listening..."
                 CupidState("listening…");
             });
-            voice.StatusChanged += () => Dispatcher.BeginInvoke(() => VoiceStatus.Text = voice.Status);
+            voice.StatusChanged += () => Dispatcher.BeginInvoke(() => { VoiceStatus.Text = voice.Status; ShowHomeFx(); });
             voice.Hearing += h => Dispatcher.BeginInvoke(() => VoiceHeard.Text = "Heard: “" + h + "”");
             WakeBox.Text = settings.WakeWord;
             sendTimer.Tick += async (_, _) => await SendPending();
@@ -771,6 +771,7 @@ public partial class MainWindow : Window
         settings.VoiceOn = VoiceBox.IsChecked == true;
         settings.Save();
         SetupVoice();
+        ShowHomeFx();
     }
 
     /// <summary>Cupid answers: out loud (unless its voice is off), in the launcher and in front of you in game.
@@ -899,8 +900,92 @@ public partial class MainWindow : Window
     {
         await Access.Refresh(settings.FriendCode);
         OwnerBadge.Visibility = Access.IsOwner ? Visibility.Visible : Visibility.Collapsed;
+        ShowHomeFx();
         OwnerBadgeText.Text = Access.MyRole == "creator" ? "♛ CREATOR" : "♛ OWNER";
         ShowFriends();
+    }
+
+    // ---------- Home: sky, GFX / VFX, Hey cupid ----------
+    private bool homeFxBusy, skySeeded;
+
+    private void ShowHomeFx()
+    {
+        if (FxList == null) return;
+        homeFxBusy = true;
+        // Start from what bunnii has now (you may have changed the sky in game with Q).
+        if (!skySeeded && Directory.Exists(settings.GameDir) && !IsGameRunning())
+        {
+            skySeeded = true;
+            string pic = HomeFx.Cfg(settings.GameDir, "Sky", "Picture");
+            if (HomeFx.Cfg(settings.GameDir, "Sky", "Sun") is string sun && sun.Length > 0)
+            {
+                settings.SkyPicture = pic;
+                settings.SkySun = sun == "true";
+                settings.SkyStars = HomeFx.Cfg(settings.GameDir, "Sky", "Stars") == "true";
+                if (double.TryParse(HomeFx.Cfg(settings.GameDir, "Sky", "Brightness"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double b)) settings.SkyBrightness = b;
+                if (double.TryParse(HomeFx.Cfg(settings.GameDir, "Sky", "Spin"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double sp)) settings.SkySpin = sp;
+            }
+        }
+        SkyList.ItemsSource = HomeFx.SkyPictures(settings.SkyPicture);
+        SkySunBox.IsChecked = settings.SkySun;
+        SkyStarsBox.IsChecked = settings.SkyStars;
+        SkyBright.Value = Math.Clamp(settings.SkyBrightness, 0.2, 1);
+        SkySpinBar.Value = Math.Clamp(settings.SkySpin, 0, 10);
+        bool owner = Access.IsOwner;
+        var items = new List<FxItem>
+        {
+            new() { Key = "cupid", Title = "Hey cupid", Desc = settings.VoiceOn ? voice.Status : "Voice commands are off", Glyph = "\uE720", Group = "CUPID",
+                    Tile = Color.FromRgb(0xFF, 0x7E, 0xB9), On = settings.VoiceOn },
+        };
+        foreach (var o in HomeFx.Owner)
+            items.Add(new FxItem { Key = o.key, Title = o.title, Desc = o.desc, Glyph = o.glyph, Group = o.group, Tile = o.tile,
+                                   OwnerOnly = true, Locked = !owner, On = settings.Fx.Contains(o.key) });
+        FxList.ItemsSource = items;
+        homeFxBusy = false;
+    }
+
+    private void Fx_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as FrameworkElement)?.DataContext is not FxItem it) return;
+        if (it.Key == "cupid")
+        {
+            VoiceBox.IsChecked = !settings.VoiceOn;   // the Settings switch does the rest (saves, starts / stops listening)
+            ShowHomeFx();
+            return;
+        }
+        if (it.Locked) { MessageBox.Show(it.Title + " is for owners only.\nAsk cup1d for owner access.", "cup1d"); return; }
+        if (!settings.Fx.Remove(it.Key)) settings.Fx.Add(it.Key);
+        settings.Save();
+        HomeFx.Write(settings);
+        ShowHomeFx();
+    }
+
+    private void Sky_Changed(object s, RoutedEventArgs e)
+    {
+        if (homeFxBusy || SkySunBox == null) return;
+        settings.SkySun = SkySunBox.IsChecked == true;
+        settings.SkyStars = SkyStarsBox.IsChecked == true;
+        settings.SkyBrightness = SkyBright.Value;
+        settings.SkySpin = SkySpinBar.Value;
+        settings.Save();
+        HomeFx.Write(settings);
+    }
+    private void Sky_Up(object s, MouseButtonEventArgs e) => Sky_Changed(s, e);
+    private void Sky_Lost(object s, MouseEventArgs e) => Sky_Changed(s, e);
+
+    private void SkyPick_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as FrameworkElement)?.DataContext is not SkyPic p) return;
+        settings.SkyPicture = p.Name;
+        settings.Save();
+        HomeFx.Write(settings);
+        SkyList.ItemsSource = HomeFx.SkyPictures(settings.SkyPicture);
+    }
+
+    private void SkyFolder_Click(object s, RoutedEventArgs e)
+    {
+        try { Directory.CreateDirectory(HomeFx.SkyFolder); Process.Start(new ProcessStartInfo("explorer.exe", "\"" + HomeFx.SkyFolder + "\"") { UseShellExecute = true }); } catch (Exception) { }
+        skySeeded = true;
     }
 
     // ---------- calls between friends (the call watch in game) ----------

@@ -80,6 +80,12 @@ public sealed class Settings
     public string FriendCode { get; set; } = "";                     // your code (made the first time)
     public string FriendName { get; set; } = "";                     // what friends see
     public bool HideCodes { get; set; }
+    public string SkyPicture { get; set; } = "";                     // Home: custom sky picture ("" = the game's sky)
+    public bool SkySun { get; set; }
+    public bool SkyStars { get; set; }
+    public double SkyBrightness { get; set; } = 1;
+    public double SkySpin { get; set; }
+    public List<string> Fx { get; set; } = new();                    // Home: GFX / VFX that are on (owners)
     public bool SpotifyOn { get; set; }                              // Connections: Spotify linked
     public bool ShareMusic { get; set; } = true;                     // friends see what you're listening to
     public string TikTokUser { get; set; } = "";                     // Connections: your TikTok @name
