@@ -220,18 +220,5 @@ public static class Ask
     private static string Title(string s) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(s);
 
     // "what is 12 times 7" / "what's 100 divided by 4" / "5 plus 5"
-    private static string? Maths(string q)
-    {
-        string t = Regex.Replace(q, @"^(what('s| is)|how much is|calculate) ", "");
-        t = t.Replace("multiplied by", "*").Replace("times", "*").Replace(" x ", " * ").Replace("divided by", "/").Replace("over", "/")
-             .Replace("plus", "+").Replace("minus", "-");
-        if (!Regex.IsMatch(t, @"^[\d\s\.\+\-\*/\(\)]+$") || !Regex.IsMatch(t, @"\d\s*[\+\-\*/]\s*\d")) return null;
-        try
-        {
-            object v = new DataTable().Compute(t, "");
-            double d = Convert.ToDouble(v, CultureInfo.InvariantCulture);
-            return "That's " + (Math.Abs(d - Math.Round(d)) < 1e-9 ? ((long)Math.Round(d)).ToString(CultureInfo.InvariantCulture) : Math.Round(d, 4).ToString(CultureInfo.InvariantCulture)) + ".";
-        }
-        catch (Exception) { return null; }
-    }
+    private static string? Maths(string q) => MathSolver.Solve(q);
 }
