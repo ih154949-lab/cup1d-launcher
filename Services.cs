@@ -90,7 +90,10 @@ public sealed class Settings
     public bool ShareMusic { get; set; } = true;                     // friends see what you're listening to
     public string TikTokUser { get; set; } = "";                     // Connections: your TikTok @name
     public bool ShareTikTok { get; set; } = true;                    // friends see your TikTok @name
-    public string WakeWord { get; set; } = "hey cupid";              // what you say to wake Cupid up
+    public string WakeWord { get; set; } = "hey cupid";
+    public string CupidVoice { get; set; } = "";                     // Windows voice for Cupid ("" = default)
+    public int CupidRate { get; set; }                               // -5 .. 5
+    public int CupidPitch { get; set; }                              // -50 .. 50 (%)              // what you say to wake Cupid up
     public bool CupidTalks { get; set; } = true;                     // Cupid answers out loud (or only as text)
     public bool VoiceOn { get; set; } = true;                        // "hey cupid" voice commands                              // hide friend codes on screen (yours and your friends')
     public List<FriendEntry> Friends { get; set; } = new();

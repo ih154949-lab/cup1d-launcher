@@ -280,9 +280,14 @@
                                                     </ControlTemplate>
                                                 </Button.Template>
                                             </Button>
-                                            <Border Width="44" Height="44" CornerRadius="12" Background="{Binding TileBrush}" Margin="0,0,12,0">
-                                                <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="20" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
+                                            <Grid Width="44" Height="44" Margin="0,0,12,0">
+                                                <Border CornerRadius="12" Background="{Binding TileBrush}">
+                                                    <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="20" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <Border CornerRadius="12" Visibility="{Binding PictureVisibility}">
+                                                    <Border.Background><ImageBrush ImageSource="{Binding Picture}" Stretch="UniformToFill"/></Border.Background>
+                                                </Border>
+                                            </Grid>
                                             <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
                                                 <StackPanel Orientation="Horizontal">
                                                     <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"/>
@@ -805,7 +810,10 @@
                             </Border.Background>
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="♥" Foreground="#FF7EB6" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                    <Grid Width="26" Height="26" Margin="0,0,8,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="CupidHeart" Text="♥" Foreground="#FF7EB6" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <Ellipse x:Name="CupidAvatar" Visibility="Collapsed"><Ellipse.Fill><ImageBrush x:Name="CupidAvatarBrush" Stretch="UniformToFill"/></Ellipse.Fill></Ellipse>
+                                    </Grid>
                                     <TextBlock Text="Cupid" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="CupidStateText" Foreground="{StaticResource Muted}" FontSize="11" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
@@ -815,6 +823,27 @@
                                 </TextBlock>
                             </StackPanel>
                         </Border>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Cupid's voice"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Get more voices" Margin="8,0,0,0" Click="MoreVoices_Click"/>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource AccentBtn}" Content="▶ Test" Margin="8,0,0,0" Click="TestVoice_Click"/>
+                            <ComboBox x:Name="VoicePick" SelectionChanged="VoicePick_Changed"/>
+                        </DockPanel>
+                        <Grid Margin="0,8,0,0" MaxWidth="640" HorizontalAlignment="Left">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="220"/><ColumnDefinition Width="24"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="Speed" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <Slider x:Name="VoiceRate" Grid.Column="1" Minimum="-5" Maximum="5" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="VoiceTune_Changed"/>
+                            <TextBlock Grid.Column="3" Text="Pitch" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <Slider x:Name="VoicePitch" Grid.Column="4" Minimum="-50" Maximum="50" IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center" ValueChanged="VoiceTune_Changed"/>
+                        </Grid>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Cupid's picture (shows in the launcher and floats in game while Cupid listens / thinks)"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="48" Height="48" Margin="0,0,12,0" Stroke="#40FFFFFF" StrokeThickness="1">
+                                <Ellipse.Fill><ImageBrush x:Name="CupidPicPreview" Stretch="UniformToFill"/></Ellipse.Fill>
+                            </Ellipse>
+                            <Button Style="{StaticResource AccentBtn}" Content="Choose picture…" Click="CupidPic_Click" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <Button Style="{StaticResource Btn}" Content="Use the heart" Click="CupidPicReset_Click" VerticalAlignment="Center"/>
+                        </StackPanel>
                         <TextBlock x:Name="VoiceHelp" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,8,0,0"/>
 
                         <TextBlock Text="Background" FontSize="16" FontWeight="SemiBold" Margin="0,22,0,0"/>

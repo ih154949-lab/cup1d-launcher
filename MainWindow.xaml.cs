@@ -711,6 +711,17 @@ public partial class MainWindow : Window
             voice.StatusChanged += () => Dispatcher.BeginInvoke(() => { VoiceStatus.Text = voice.Status; ShowHomeFx(); });
             voice.Hearing += h => Dispatcher.BeginInvoke(() => VoiceHeard.Text = "Heard: “" + h + "”");
             WakeBox.Text = settings.WakeWord;
+            voiceTuneBusy = true;
+            var voices = Voice.Voices();
+            VoicePick.Items.Clear();
+            VoicePick.Items.Add("Default voice");
+            foreach (string v in voices) VoicePick.Items.Add(v);
+            VoicePick.SelectedItem = voices.Contains(settings.CupidVoice) ? settings.CupidVoice : "Default voice";
+            VoiceRate.Value = settings.CupidRate;
+            VoicePitch.Value = settings.CupidPitch;
+            voiceTuneBusy = false;
+            ApplyVoiceTune();
+            ShowCupidPicture();
             sendTimer.Tick += async (_, _) => await SendPending();
             Closing += (_, _) => voice.Dispose();
         }
@@ -726,6 +737,65 @@ public partial class MainWindow : Window
     }
 
     private string CupidName = "hey cupid";
+
+    // ---- Cupid's voice and picture ----
+    private bool voiceTuneBusy;
+
+    private void ApplyVoiceTune()
+    {
+        voice.VoiceName = settings.CupidVoice;
+        voice.Rate = settings.CupidRate;
+        voice.Pitch = settings.CupidPitch;
+    }
+
+    private void VoicePick_Changed(object s, SelectionChangedEventArgs e)
+    {
+        if (voiceTuneBusy || VoicePick.SelectedItem is not string v) return;
+        settings.CupidVoice = v == "Default voice" ? "" : v;
+        settings.Save();
+        ApplyVoiceTune();
+        voice.Say("Hi, I'm Cupid.");
+    }
+
+    private void VoiceTune_Changed(object s, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (voiceTuneBusy || VoiceRate == null || VoicePitch == null) return;
+        settings.CupidRate = (int)Math.Round(VoiceRate.Value);
+        settings.CupidPitch = (int)Math.Round(VoicePitch.Value);
+        settings.Save();
+        ApplyVoiceTune();
+    }
+
+    private void TestVoice_Click(object s, RoutedEventArgs e) => voice.Say("Hi! I'm Cupid. Ask me anything.");
+
+    private void MoreVoices_Click(object s, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo("ms-settings:speech") { UseShellExecute = true }); } catch (Exception) { }
+    }
+
+    private void CupidPic_Click(object s, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Title = "Pick a picture for Cupid", Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.gif|All files|*.*" };
+        if (dlg.ShowDialog(this) != true) return;
+        if (!HomeFx.SetCupidPicture(dlg.FileName)) { MessageBox.Show("Couldn't use that picture. Try a PNG or JPG.", "cup1d"); return; }
+        ShowCupidPicture();
+    }
+
+    private void CupidPicReset_Click(object s, RoutedEventArgs e)
+    {
+        try { if (File.Exists(HomeFx.CupidPicturePath)) File.Delete(HomeFx.CupidPicturePath); } catch (Exception) { }
+        ShowCupidPicture();
+    }
+
+    private void ShowCupidPicture()
+    {
+        ImageSource? pic = HomeFx.CupidPicture();
+        CupidPicPreview.ImageSource = pic ?? new BitmapImage(new Uri("pack://application:,,,/app.png"));
+        CupidAvatarBrush.ImageSource = pic;
+        CupidAvatar.Visibility = pic != null ? Visibility.Visible : Visibility.Collapsed;
+        CupidHeart.Visibility = pic != null ? Visibility.Collapsed : Visibility.Visible;
+        ShowHomeFx();
+    }
 
     private void SaveWake_Click(object s, RoutedEventArgs e)
     {
@@ -820,8 +890,13 @@ public partial class MainWindow : Window
             {
                 GameLink.Reply("think", "Cupid", "", c.Text);       // spinning logo in game while it looks it up
                 CupidState("thinking… “" + c.Text + "”");
-                Answer a = await Ask.Question(c.Text);
+                Answer a = await Ask.Question(c.Text, MyName());
                 Reply(a.Text, a.Source, a.SourceName);
+                if (a.TimerSeconds > 0)
+                {
+                    int secs = a.TimerSeconds;
+                    _ = Task.Delay(secs * 1000).ContinueWith(_ => Dispatcher.BeginInvoke(() => { Voice.Ding(); Reply("Time's up! Your " + (secs >= 60 ? secs / 60 + " minute" : secs + " second") + " timer is done."); }));
+                }
                 break;
             }
             case "musicplay":
@@ -935,7 +1010,7 @@ public partial class MainWindow : Window
         var items = new List<FxItem>
         {
             new() { Key = "cupid", Title = "Hey cupid", Desc = settings.VoiceOn ? voice.Status : "Voice commands are off", Glyph = "\uE720", Group = "CUPID",
-                    Tile = Color.FromRgb(0xFF, 0x7E, 0xB9), On = settings.VoiceOn },
+                    Tile = Color.FromRgb(0xFF, 0x7E, 0xB9), On = settings.VoiceOn, Picture = HomeFx.CupidPicture() },
         };
         foreach (var o in HomeFx.Owner)
             items.Add(new FxItem { Key = o.key, Title = o.title, Desc = o.desc, Glyph = o.glyph, Group = o.group, Tile = o.tile,

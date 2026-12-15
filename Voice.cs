@@ -237,6 +237,32 @@ public sealed class Voice : IDisposable
         return t.Length == 0 ? t : char.ToUpper(t[0]) + t[1..];
     }
 
+    // ---- Cupid's voice: which Windows voice, how fast, how high ----
+    public string VoiceName = "";
+    public int Rate;      // -5 .. 5
+    public int Pitch;     // -50 .. 50 (%)
+
+    /// <summary>The voices installed in Windows (add more: Windows Settings → Time & language → Speech).</summary>
+    public static List<string> Voices()
+    {
+        try
+        {
+            using var s = new SpeechSynthesizer();
+            return s.GetInstalledVoices().Where(v => v.Enabled).Select(v => v.VoiceInfo.Name).ToList();
+        }
+        catch (Exception) { return new List<string>(); }
+    }
+
+    private string Ssml(string text)
+    {
+        string esc = System.Security.SecurityElement.Escape(text) ?? "";
+        string rate = Rate == 0 ? "medium" : (Rate > 0 ? "+" : "") + (Rate * 12) + "%";
+        string pitch = (Pitch >= 0 ? "+" : "") + Pitch + "%";
+        string body = "<prosody rate=\"" + rate + "\" pitch=\"" + pitch + "\">" + esc + "</prosody>";
+        if (VoiceName.Length > 0) body = "<voice name=\"" + System.Security.SecurityElement.Escape(VoiceName) + "\">" + body + "</voice>";
+        return "<speak version=\"1.0\" xmlns=\"http://www.w3.org/2001/10/synthesis\" xml:lang=\"en-US\">" + body + "</speak>";
+    }
+
     public void Say(string text)
     {
         try
@@ -244,7 +270,8 @@ public sealed class Voice : IDisposable
             tts ??= new SpeechSynthesizer();
             tts.SetOutputToDefaultAudioDevice();
             tts.SpeakAsyncCancelAll();
-            tts.SpeakAsync(text);
+            try { tts.SpeakSsmlAsync(Ssml(text)); }
+            catch (Exception) { tts.SpeakAsync(text); }
         }
         catch (Exception) { }
     }
@@ -264,7 +291,7 @@ public sealed class Voice : IDisposable
             using (var s = new SpeechSynthesizer())
             {
                 s.SetOutputToWaveFile(path, new System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, System.Speech.AudioFormat.AudioBitsPerSample.Sixteen, System.Speech.AudioFormat.AudioChannel.Mono));
-                s.Speak(text);
+                try { s.SpeakSsml(Ssml(text)); } catch (Exception) { s.Speak(text); }
                 s.SetOutputToNull();
             }
             return path;

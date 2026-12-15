@@ -22,6 +22,8 @@ public sealed class FxItem
     public bool OwnerOnly { get; init; }
     public bool On { get; init; }
     public bool Locked { get; init; }
+    public ImageSource? Picture { get; init; }       // Cupid's own picture, if you picked one
+    public Visibility PictureVisibility => Picture != null ? Visibility.Visible : Visibility.Collapsed;
     public Brush TileBrush => new LinearGradientBrush(Tile, Color.Multiply(Tile, 0.65f) with { A = 255 }, 45);
     public Brush SwitchBrush => On && !Locked ? new SolidColorBrush(Color.FromRgb(0xE8, 0x6A, 0xC0)) : new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x44));
     public HorizontalAlignment KnobSide => On && !Locked ? HorizontalAlignment.Right : HorizontalAlignment.Left;
@@ -55,6 +57,42 @@ public static class HomeFx
         ("sparkles", "Sparkle Hands", "Sparkles trail from your hands", "", "VFX", Color.FromRgb(0xFF, 0xC9, 0x4D)),
         ("hearts", "Heart Aura", "Hearts float up around you", "", "VFX", Color.FromRgb(0xFF, 0x5E, 0x8A)),
     };
+
+    /// <summary>Cupid's picture (you choose it in Settings; the game shows it as Cupid's floating logo).</summary>
+    public static string CupidPicturePath => Path.Combine(GameLink.Dir, "cupid.png");
+
+    public static ImageSource? CupidPicture()
+    {
+        try
+        {
+            if (!File.Exists(CupidPicturePath)) return null;
+            var b = new BitmapImage();
+            b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+            b.UriSource = new Uri(CupidPicturePath); b.EndInit(); b.Freeze();
+            return b;
+        }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>Saves a picture as Cupid's: cut to a square from the middle, 256 x 256 PNG.</summary>
+    public static bool SetCupidPicture(string file)
+    {
+        try
+        {
+            var src = new BitmapImage();
+            src.BeginInit(); src.CacheOption = BitmapCacheOption.OnLoad; src.UriSource = new Uri(file); src.EndInit();
+            int side = Math.Min(src.PixelWidth, src.PixelHeight);
+            var crop = new CroppedBitmap(src, new Int32Rect((src.PixelWidth - side) / 2, (src.PixelHeight - side) / 2, side, side));
+            var scaled = new TransformedBitmap(crop, new ScaleTransform(256.0 / side, 256.0 / side));
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(scaled));
+            Directory.CreateDirectory(GameLink.Dir);
+            using var fs = File.Create(CupidPicturePath);
+            enc.Save(fs);
+            return true;
+        }
+        catch (Exception) { return false; }
+    }
 
     public static string SkyFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "bunnii", "skies");
 
