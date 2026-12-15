@@ -80,6 +80,10 @@ public sealed class Settings
     public string FriendCode { get; set; } = "";                     // your code (made the first time)
     public string FriendName { get; set; } = "";                     // what friends see
     public bool HideCodes { get; set; }
+    public bool SpotifyOn { get; set; }                              // Connections: Spotify linked
+    public bool ShareMusic { get; set; } = true;                     // friends see what you're listening to
+    public string TikTokUser { get; set; } = "";                     // Connections: your TikTok @name
+    public bool ShareTikTok { get; set; } = true;                    // friends see your TikTok @name
     public string WakeWord { get; set; } = "hey cupid";              // what you say to wake Cupid up
     public bool CupidTalks { get; set; } = true;                     // Cupid answers out loud (or only as text)
     public bool VoiceOn { get; set; } = true;                        // "hey cupid" voice commands                              // hide friend codes on screen (yours and your friends')
@@ -707,6 +711,8 @@ public sealed class FriendView
     public long LastSeen { get; init; }
     public bool Hidden { get; init; }
     public int Unread { get; init; }
+    public string Extra { get; init; } = "";             // ♫ what they're listening to · TikTok @name
+    public Visibility ExtraVisibility => Extra.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string ChatText => Unread > 0 ? "💬 " + Unread + " new" : "💬 Text";
     public string CodeText => "   ·   " + (Hidden ? "••••-••••" : Friends.Pretty(Code));
     public string StatusText => Status switch
@@ -781,8 +787,16 @@ public static class Friends
         using var r = await http.PostAsync(Server + topic, content);
     }
 
-    public static Task SendStatus(string myCode, string name, string status, string pubKey) =>
-        Post(Presence(myCode), new Dictionary<string, string> { ["n"] = name, ["s"] = status, ["c"] = myCode, ["k"] = pubKey });
+    public static Task SendStatus(string myCode, string name, string status, string pubKey, string music = "", string tiktok = "")
+    {
+        var d = new Dictionary<string, string> { ["n"] = name, ["s"] = status, ["c"] = myCode, ["k"] = pubKey };
+        if (music.Length > 0) d["m"] = music.Length > 80 ? music[..80] : music;
+        if (tiktok.Length > 0) d["tt"] = tiktok;
+        return Post(Presence(myCode), d);
+    }
+
+    /// <summary>What friends share from Connections: code -> (song they're listening to, TikTok @name).</summary>
+    public static readonly Dictionary<string, (string music, string tiktok)> Extras = new();
 
     public static Task SendAdd(string toCode, string myCode, string name) =>
         Post(Inbox(toCode), new Dictionary<string, string> { ["t"] = "add", ["n"] = name, ["c"] = myCode });
@@ -812,7 +826,13 @@ public static class Friends
                     string st = d.RootElement.TryGetProperty("s", out var s2) ? s2.GetString() ?? "" : "";
                     string nm = d.RootElement.TryGetProperty("n", out var n) ? n.GetString() ?? "" : "";
                     string key = d.RootElement.TryGetProperty("k", out var k) ? k.GetString() ?? "" : "";
-                    if (!result.TryGetValue(code, out var old) || time >= old.Item3) result[code] = (st, nm, time, key);
+                    if (!result.TryGetValue(code, out var old) || time >= old.Item3)
+                    {
+                        result[code] = (st, nm, time, key);
+                        string mu = d.RootElement.TryGetProperty("m", out var m2) ? m2.GetString() ?? "" : "";
+                        string tt = d.RootElement.TryGetProperty("tt", out var t2) ? t2.GetString() ?? "" : "";
+                        Extras[code] = (mu, TikTokLink.CleanUser(tt));
+                    }
                 }
                 catch (Exception) { }
             }
@@ -879,6 +899,57 @@ public sealed class CodeAskView
 public static class GameLink
 {
     public static string Dir => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "cup1d");
+
+    /// <summary>Your friends and who's on, for the call watch in game (friends.json).</summary>
+    public static void WriteFriends(IEnumerable<(string code, string name, string status)> list)
+    {
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            File.WriteAllText(System.IO.Path.Combine(Dir, "friends.json"),
+                JsonSerializer.Serialize(list.Select(f => new Dictionary<string, string> { ["code"] = f.code, ["name"] = f.name, ["status"] = f.status })));
+        }
+        catch (Exception) { }
+    }
+
+    /// <summary>Calls the game wants to make / answer (call_out.jsonl; emptied after reading).</summary>
+    public static List<(string kind, string to, string room, long time)> TakeCalls()
+    {
+        var list = new List<(string, string, string, long)>();
+        string f = System.IO.Path.Combine(Dir, "call_out.jsonl");
+        try
+        {
+            if (!File.Exists(f) || new FileInfo(f).Length == 0) return list;
+            string[] lines = File.ReadAllLines(f);
+            File.WriteAllText(f, "");
+            foreach (string line in lines)
+            {
+                if (line.Trim().Length == 0) continue;
+                try
+                {
+                    using JsonDocument d = JsonDocument.Parse(line);
+                    var r = d.RootElement;
+                    list.Add((r.GetProperty("kind").GetString() ?? "", Friends.Clean(r.GetProperty("to").GetString() ?? ""),
+                              r.TryGetProperty("room", out var rm) ? rm.GetString() ?? "" : "", r.TryGetProperty("time", out var t) ? t.GetInt64() : 0));
+                }
+                catch (Exception) { }
+            }
+        }
+        catch (Exception) { }
+        return list;
+    }
+
+    /// <summary>A friend's call for the game: ringing (call), can't answer (no), hung up (hang).</summary>
+    public static void CallIn(string kind, string code, string name, string room)
+    {
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            File.AppendAllText(System.IO.Path.Combine(Dir, "call_in.jsonl"),
+                JsonSerializer.Serialize(new Dictionary<string, string> { ["kind"] = kind, ["code"] = code, ["name"] = name, ["room"] = room }) + "\n");
+        }
+        catch (Exception) { }
+    }
 
     public static void WriteMe(string code, string name)
     {

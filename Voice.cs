@@ -90,6 +90,10 @@ public sealed class Voice : IDisposable
                 Simple(withWake, "accept", "accept", "accept it");
                 Simple(withWake, "decline", "decline", "decline it");
                 Simple(withWake, "cancel", "cancel", "stop", "don't send it", "never mind");
+                Simple(withWake, "musicplay", "play music", "pause music", "pause the music", "resume music", "play spotify", "pause spotify", "play the music");
+                Simple(withWake, "musicnext", "next song", "skip song", "skip this song", "skip", "next track");
+                Simple(withWake, "musicprev", "previous song", "last song", "go back a song", "previous track");
+                Simple(withWake, "song", "what song is this", "what's this song", "what song is playing", "what am i listening to");
                 Simple(withWake, "mute", "voice off", "turn your voice off", "turn off your voice", "be quiet", "stop talking", "mute", "mute yourself");
                 Simple(withWake, "unmute", "voice on", "turn your voice on", "turn on your voice", "talk again", "unmute", "you can talk");
                 // Anything else is a question: "hey cupid, how tall is the eiffel tower"

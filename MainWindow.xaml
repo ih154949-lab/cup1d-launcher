@@ -92,6 +92,10 @@
                                     Margin="0,-3,-5,0" Visibility="Collapsed"/>
                         </Grid>
                     </RadioButton>
+                    <RadioButton x:Name="NavConnections" DockPanel.Dock="Bottom" Style="{StaticResource RailBtn}" GroupName="nav" ToolTip="Connections"
+                                 Checked="Nav_Checked" HorizontalAlignment="Center" Margin="0,0,0,6">
+                        <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                    </RadioButton>
                     <RadioButton x:Name="NavCredits" DockPanel.Dock="Bottom" Style="{StaticResource RailBtn}" GroupName="nav" ToolTip="Credits"
                                  Checked="Nav_Checked" HorizontalAlignment="Center" Margin="0,0,0,6">
                         <TextBlock Text="&#xE734;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
@@ -513,6 +517,7 @@
                                                 <TextBlock FontSize="12" Cursor="Hand" MouseLeftButtonUp="ToggleCodes_Click" ToolTip="Click to hide / show friend codes">
                                                     <Run Text="{Binding StatusText, Mode=OneWay}" Foreground="{Binding DotBrush}"/><Run Text="{Binding CodeText, Mode=OneWay}" Foreground="{StaticResource Muted}"/>
                                                 </TextBlock>
+                                                <TextBlock Text="{Binding Extra}" Visibility="{Binding ExtraVisibility}" FontSize="11" Foreground="#9AE6B4" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                                             </StackPanel>
                                         </DockPanel>
                                     </Border>
@@ -521,6 +526,86 @@
                         </ItemsControl>
                         <TextBlock TextWrapping="Wrap" FontSize="11" Margin="0,16,0,0" Foreground="{StaticResource Muted}"
                                    Text="Online = their cup1d launcher is open. Playing = Gorilla Tag is running on their PC. Status goes through ntfy.sh, a free public relay: only your name and online / playing are shared, under your code."/>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ================= CONNECTIONS ================= -->
+                <ScrollViewer x:Name="ConnectionsPage" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="18,4,18,20" MaxWidth="680" HorizontalAlignment="Left">
+                        <TextBlock Text="Connections" FontSize="20" FontWeight="SemiBold"/>
+                        <TextBlock Text="Link your apps to cup1d. Friends can see what you choose to share." Foreground="{StaticResource Muted}" FontSize="12" Margin="0,2,0,0"/>
+
+                        <!-- Spotify -->
+                        <Border Background="{StaticResource Card}" CornerRadius="14" Padding="18" Margin="0,14,0,0">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button x:Name="SpotifyConnect" DockPanel.Dock="Right" Style="{StaticResource AccentBtn}" Content="Connect" Click="SpotifyConnect_Click" VerticalAlignment="Center"/>
+                                    <Border Width="40" Height="40" CornerRadius="20" Background="#1DB954" Margin="0,0,12,0">
+                                        <TextBlock Text="♫" FontSize="20" Foreground="#0B0B0B" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold"/>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Spotify" FontSize="15" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="SpotifyState" Text="Not connected" FontSize="12" Foreground="{StaticResource Muted}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <StackPanel x:Name="SpotifyControls" Visibility="Collapsed" Margin="0,14,0,0">
+                                    <Border Background="#16161B" CornerRadius="10" Padding="14,10">
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Style="{StaticResource Btn}" Content="&#xE892;" FontFamily="Segoe MDL2 Assets" Click="SpotifyPrev_Click" Margin="0,0,6,0" ToolTip="Previous"/>
+                                                <Button Style="{StaticResource AccentBtn}" Content="&#xE768;" FontFamily="Segoe MDL2 Assets" Click="SpotifyPlay_Click" Margin="0,0,6,0" ToolTip="Play / pause"/>
+                                                <Button Style="{StaticResource Btn}" Content="&#xE893;" FontFamily="Segoe MDL2 Assets" Click="SpotifyNext_Click" ToolTip="Next"/>
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock x:Name="SpotifySong" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock x:Name="SpotifyArtist" FontSize="12" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <CheckBox x:Name="ShareMusicBox" Content="Friends see what I'm listening to" Foreground="{StaticResource Text}" Margin="0,10,0,0"
+                                              Checked="ShareMusic_Toggled" Unchecked="ShareMusic_Toggled"/>
+                                    <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,6,0,0"
+                                               Text="Works with the Spotify app on this PC: no login needed. Cupid can control it too: “hey cupid, next song” · “pause music” · “what song is this”."/>
+                                    <Button Style="{StaticResource Btn}" Content="Open Spotify" Click="SpotifyOpen_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- TikTok -->
+                        <Border Background="{StaticResource Card}" CornerRadius="14" Padding="18" Margin="0,12,0,0">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button x:Name="TikTokProfile" DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="View profile" Click="TikTokProfile_Click" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                    <Border Width="40" Height="40" CornerRadius="20" Margin="0,0,12,0">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#25F4EE" Offset="0"/>
+                                                <GradientStop Color="#FE2C55" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                        <TextBlock Text="♪" FontSize="20" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold"/>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="TikTok" FontSize="15" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="TikTokState" Text="Not connected" FontSize="12" Foreground="{StaticResource Muted}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="Your TikTok @name"/>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource AccentBtn}" Content="Save" Margin="8,0,0,0" Click="TikTokSave_Click"/>
+                                    <TextBox x:Name="TikTokBox"/>
+                                </DockPanel>
+                                <CheckBox x:Name="ShareTikTokBox" Content="Friends see my TikTok @name" Foreground="{StaticResource Text}" Margin="0,10,0,0"
+                                          Checked="ShareTikTok_Toggled" Unchecked="ShareTikTok_Toggled"/>
+                                <TextBlock Text="TIKTOK LIVE IN GAME" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,16,0,6"/>
+                                <TextBlock x:Name="TikFinityState" FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                                <CheckBox x:Name="BubblesBox" Content="Show my LIVE chat, gifts and follows as bubbles in game" Foreground="{StaticResource Text}" Margin="0,8,0,0"
+                                          Checked="Bubbles_Toggled" Unchecked="Bubbles_Toggled"/>
+                                <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,6,0,0"
+                                           Text="TikTok doesn't let apps like this log in, so LIVE events come through TikFinity (free): open it, connect it to your LIVE, and bunnii picks them up."/>
+                                <Button Style="{StaticResource Btn}" Content="Get TikFinity" Click="TikFinity_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
 

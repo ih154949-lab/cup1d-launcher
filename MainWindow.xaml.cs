@@ -62,6 +62,8 @@ public partial class MainWindow : Window
         SettingsPage.Visibility = NavSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         FriendsPage.Visibility = NavFriends.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         CreditsPage.Visibility = NavCredits.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        ConnectionsPage.Visibility = NavConnections.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (NavConnections.IsChecked == true) ShowConnections();
         if (NavFriends.IsChecked == true) { ShowFriends(); _ = FriendsTick(true); }
         if (NavInstalled.IsChecked == true) RefreshLocal();
         if (NavSettings.IsChecked == true) ShowGameDir();
@@ -384,8 +386,9 @@ public partial class MainWindow : Window
         try { VersionText.Text = "Version " + (typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0.0"); } catch (Exception) { }
         RestartChat();
         SetupVoice();
-        askTimer.Tick += (_, _) => CheckAsks();
+        askTimer.Tick += (_, _) => { CheckAsks(); CheckCalls(); };
         askTimer.Start();
+        SetupConnections();
         Loaded += async (_, _) => await FriendsTick(true);
         Closing += (_, _) =>
         {
@@ -409,7 +412,7 @@ public partial class MainWindow : Window
             // Tell friends we're here: every minute, or right away when it changes.
             if (now || mine != lastSent || friendTicks % 4 == 0)
             {
-                try { await Friends.SendStatus(settings.FriendCode, MyName(), mine, Chat.PublicKey(settings)); lastSent = mine; } catch (Exception) { }
+                try { await Friends.SendStatus(settings.FriendCode, MyName(), mine, Chat.PublicKey(settings), SharedMusic(), SharedTikTok()); lastSent = mine; } catch (Exception) { }
             }
             MyStatus.Text = mine == "playing" ? "● You're playing" : "● You're online";
             try { friendStatus = await Friends.Statuses(settings.Friends.Select(f => f.Code)); } catch (Exception) { }
@@ -461,9 +464,14 @@ public partial class MainWindow : Window
         {
             string st = friendStatus.TryGetValue(f.Code, out var s) ? s.status : "offline";
             if (st != "playing" && st != "online") st = "offline";
-            return new FriendView { Code = f.Code, Name = f.Shown, RealName = f.Nick.Trim().Length > 0 && f.Name.Length > 0 ? f.Name : "", Status = st, LastSeen = f.LastSeen, Hidden = settings.HideCodes, Unread = ChatStore.Unread(f.Code) };
+            string extra = "";
+            if (st != "offline" && Friends.Extras.TryGetValue(f.Code, out var ex))
+                extra = string.Join("   ·   ", new[] { ex.music.Length > 0 ? "♫ " + ex.music : "", ex.tiktok.Length > 0 ? "TikTok @" + ex.tiktok : "" }.Where(x => x.Length > 0));
+            else if (Friends.Extras.TryGetValue(f.Code, out var ex2) && ex2.tiktok.Length > 0) extra = "TikTok @" + ex2.tiktok;
+            return new FriendView { Extra = extra, Code = f.Code, Name = f.Shown, RealName = f.Nick.Trim().Length > 0 && f.Name.Length > 0 ? f.Name : "", Status = st, LastSeen = f.LastSeen, Hidden = settings.HideCodes, Unread = ChatStore.Unread(f.Code) };
         }).OrderBy(v => v.Status == "playing" ? 0 : v.Status == "online" ? 1 : 2).ThenBy(v => v.Name).ToList();
         FriendList.ItemsSource = views;
+        GameLink.WriteFriends(views.Select(v => (v.Code, settings.Friends.FirstOrDefault(f => f.Code == v.Code)?.Shown ?? v.Name, v.Status)));
         NoFriends.Visibility = views.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         int on = views.Count(v => v.Status != "offline");
         FriendsHeader.Text = views.Count == 0 ? "FRIENDS" : "FRIENDS   ·   " + on + " online";
@@ -604,6 +612,12 @@ public partial class MainWindow : Window
         if (m == null) return;
         if (time > settings.ChatSince) { settings.ChatSince = time; settings.Save(); }
         bool mine = m.Value.from == settings.FriendCode;
+        if (m.Value.text.StartsWith(CallTag))
+        {
+            // A call from the watch, not a text: pass it to the game (fresh ones only).
+            if (!mine && DateTimeOffset.UtcNow.ToUnixTimeSeconds() - time < 60) GotCall(who.code, m.Value.text[CallTag.Length..], m.Value.name);
+            return;
+        }
         bool isNew = ChatStore.Add(who.code, new ChatMsg { Mine = mine, Text = m.Value.text, Time = m.Value.time > 0 ? m.Value.time : time });
         if (!isNew || mine) return;
         string name = settings.Friends.FirstOrDefault(f => f.Code == who.code)?.Shown ?? m.Value.name;
@@ -805,6 +819,21 @@ public partial class MainWindow : Window
                 Reply(a.Text, a.Source, a.SourceName);
                 break;
             }
+            case "musicplay":
+                SpotifyLink.PlayPause(); await Task.Delay(800);
+                { var n = SpotifyLink.Now(); Reply(n.IsPlaying ? "Playing " + n.Text + "." : n.Running ? "Paused." : "Spotify isn't open."); }
+                break;
+            case "musicnext":
+                SpotifyLink.Next(); await Task.Delay(1200);
+                { var n = SpotifyLink.Now(); Reply(n.IsPlaying ? "Now playing " + n.Text + "." : "Skipped."); }
+                break;
+            case "musicprev":
+                SpotifyLink.Previous(); await Task.Delay(1200);
+                { var n = SpotifyLink.Now(); Reply(n.IsPlaying ? "Now playing " + n.Text + "." : "Okay."); }
+                break;
+            case "song":
+                { var n = SpotifyLink.Now(); Reply(n.IsPlaying ? "This is " + n.Song + (n.Artist.Length > 0 ? " by " + n.Artist : "") + "." : n.Running ? "Spotify is paused." : "Spotify isn't open."); }
+                break;
             case "mute":
                 settings.CupidTalks = false; settings.Save(); TalkBox.IsChecked = false;
                 Reply("Okay, my voice is off. I'll just show my answers. Say " + CupidName + ", voice on, to hear me again.");
@@ -857,6 +886,154 @@ public partial class MainWindow : Window
         pendingText = null;
         string err = await SendTextTo(f, text);
         Reply(err.Length == 0 ? "Sent to " + f.Shown + "." : err);
+    }
+
+    // ---------- calls between friends (the call watch in game) ----------
+    // The watch rings friends in other rooms through your private chat with them, so the room code stays between you.
+    private const string CallTag = "\u0001cup1d-call|";
+
+    private async void CheckCalls()
+    {
+        foreach (var c in GameLink.TakeCalls())
+        {
+            FriendEntry? f = settings.Friends.FirstOrDefault(x => x.Code == c.to);
+            if (f == null) continue;
+            var p = Chat.Pair(settings, f.PubKey);
+            if (p == null)
+            {
+                if (c.kind == "call") GameLink.CallIn("no", f.Code, f.Shown, "");   // can't reach them: stop the ringing
+                if (c.kind == "call") GameLink.Reply("say", "Cupid", "", f.Shown + " needs the newest cup1d launcher before you can call them.");
+                continue;
+            }
+            try { await Chat.Send(p.Value.topic, p.Value.key, settings.FriendCode, MyName(), CallTag + c.kind + "|" + c.room, DateTimeOffset.UtcNow.ToUnixTimeSeconds()); }
+            catch (Exception) { if (c.kind == "call") GameLink.CallIn("no", f.Code, f.Shown, ""); }
+        }
+    }
+
+    private void GotCall(string code, string body, string theirName)
+    {
+        string[] parts = body.Split('|');
+        string kind = parts[0], room = parts.Length > 1 ? parts[1] : "";
+        if (kind != "call" && kind != "no" && kind != "hang") return;
+        FriendEntry? f = settings.Friends.FirstOrDefault(x => x.Code == code);
+        string name = f?.Shown ?? (theirName.Length > 0 ? theirName : "Friend");
+        GameLink.CallIn(kind, code, name, room);
+        if (kind == "call" && !IsGameRunning())
+        {
+            AddStatus.Text = name + " is calling you on the call watch. Open Gorilla Tag (call watch on) to answer.";
+            if (settings.VoiceOn) Reply(name + " is calling you. Open Gorilla Tag to answer.");
+        }
+    }
+
+    // ---------- connections: Spotify and TikTok ----------
+    private readonly DispatcherTimer connTimer = new() { Interval = TimeSpan.FromSeconds(4) };
+    private string lastSong = "";
+
+    private string SharedMusic() => settings.SpotifyOn && settings.ShareMusic ? SpotifyLink.Now().Text : "";
+    private string SharedTikTok() => settings.ShareTikTok ? TikTokLink.CleanUser(settings.TikTokUser) : "";
+
+    private void SetupConnections()
+    {
+        TikTokBox.Text = settings.TikTokUser.Length > 0 ? "@" + settings.TikTokUser : "";
+        ShareMusicBox.IsChecked = settings.ShareMusic;
+        ShareTikTokBox.IsChecked = settings.ShareTikTok;
+        connTimer.Tick += async (_, _) =>
+        {
+            // When the song changes, tell your friends (if you share it).
+            string song = SharedMusic();
+            if (song != lastSong)
+            {
+                lastSong = song;
+                try { await Friends.SendStatus(settings.FriendCode, MyName(), IsGameRunning() ? "playing" : "online", Chat.PublicKey(settings), song, SharedTikTok()); } catch (Exception) { }
+            }
+            if (ConnectionsPage.Visibility == Visibility.Visible) ShowConnections();
+        };
+        connTimer.Start();
+        connReady = true;
+    }
+    private bool connReady;
+
+    private void ShowConnections()
+    {
+        if (!connReady) return;
+        // Spotify
+        var now = SpotifyLink.Now();
+        SpotifyState.Text = !settings.SpotifyOn ? "Not connected" : now.Running ? "Connected" : "Connected · Spotify isn't open";
+        SpotifyState.Foreground = (Brush)FindResource(settings.SpotifyOn && now.Running ? "Good" : "Muted");
+        SpotifyConnect.Content = settings.SpotifyOn ? "Disconnect" : "Connect";
+        SpotifyControls.Visibility = settings.SpotifyOn ? Visibility.Visible : Visibility.Collapsed;
+        SpotifySong.Text = now.IsPlaying ? now.Song : now.Running ? "Paused" : "Open Spotify to see what's playing";
+        SpotifyArtist.Text = now.IsPlaying ? now.Artist : "";
+        // TikTok
+        string user = TikTokLink.CleanUser(settings.TikTokUser);
+        bool tf = TikTokLink.TikFinityRunning();
+        TikTokState.Text = user.Length == 0 ? "Not connected" : "Connected as @" + user;
+        TikTokState.Foreground = (Brush)FindResource(user.Length > 0 ? "Good" : "Muted");
+        TikFinityState.Text = tf ? "● TikFinity is running: your LIVE chat can show in game" : "○ TikFinity isn't running (needed for LIVE bubbles in game)";
+        TikFinityState.Foreground = (Brush)FindResource(tf ? "Good" : "Muted");
+        bool? bubbles = Directory.Exists(settings.GameDir) ? TikTokLink.BubblesOn(settings.GameDir) : null;
+        connBusy = true;
+        BubblesBox.IsChecked = bubbles == true;
+        BubblesBox.IsEnabled = bubbles != null;
+        connBusy = false;
+        TikTokProfile.Visibility = user.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+    private bool connBusy;
+
+    private void SpotifyConnect_Click(object s, RoutedEventArgs e)
+    {
+        if (settings.SpotifyOn) { settings.SpotifyOn = false; settings.Save(); ShowConnections(); return; }
+        settings.SpotifyOn = true;
+        settings.Save();
+        if (!SpotifyLink.Now().Running) SpotifyLink.Open();
+        ShowConnections();
+    }
+    private void SpotifyPrev_Click(object s, RoutedEventArgs e) { SpotifyLink.Previous(); RefreshSoon(); }
+    private void SpotifyPlay_Click(object s, RoutedEventArgs e) { SpotifyLink.PlayPause(); RefreshSoon(); }
+    private void SpotifyNext_Click(object s, RoutedEventArgs e) { SpotifyLink.Next(); RefreshSoon(); }
+    private async void RefreshSoon() { await Task.Delay(700); ShowConnections(); }
+    private void SpotifyOpen_Click(object s, RoutedEventArgs e) => SpotifyLink.Open();
+
+    private void ShareMusic_Toggled(object s, RoutedEventArgs e)
+    {
+        if (!connReady) return;
+        settings.ShareMusic = ShareMusicBox.IsChecked == true; settings.Save(); lastSong = "\u0000";
+    }
+    private void ShareTikTok_Toggled(object s, RoutedEventArgs e)
+    {
+        if (!connReady) return;
+        settings.ShareTikTok = ShareTikTokBox.IsChecked == true; settings.Save(); lastSong = "\u0000";
+    }
+
+    private void TikTokSave_Click(object s, RoutedEventArgs e)
+    {
+        settings.TikTokUser = TikTokLink.CleanUser(TikTokBox.Text);
+        TikTokBox.Text = settings.TikTokUser.Length > 0 ? "@" + settings.TikTokUser : "";
+        settings.Save();
+        lastSong = "\u0000";   // send your status again with the new name
+        ShowConnections();
+    }
+    private void TikTokProfile_Click(object s, RoutedEventArgs e)
+    {
+        string u = TikTokLink.CleanUser(settings.TikTokUser);
+        if (u.Length > 0) try { Process.Start(new ProcessStartInfo("https://www.tiktok.com/@" + u) { UseShellExecute = true }); } catch (Exception) { }
+    }
+    private void TikFinity_Click(object s, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo(TikTokLink.TikFinityUrl) { UseShellExecute = true }); } catch (Exception) { }
+    }
+    private void Bubbles_Toggled(object s, RoutedEventArgs e)
+    {
+        if (!connReady || connBusy) return;
+        if (IsGameRunning())
+        {
+            MessageBox.Show("Gorilla Tag is open: turn TikTok bubbles on in the game menu instead (TIKTOK tab), or close the game first.", "cup1d");
+            ShowConnections();
+            return;
+        }
+        if (!TikTokLink.SetBubbles(settings.GameDir, BubblesBox.IsChecked == true))
+            MessageBox.Show("Couldn't change it: start Gorilla Tag with bunnii once so its settings file exists.", "cup1d");
+        ShowConnections();
     }
 
     // ---------- credits ----------
