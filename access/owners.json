@@ -1,10 +1,16 @@
 {
-  "about": "cup1d owner access. Each id is a scrambled friend code (SHA-256 of 'cup1d-owner|CODE', first 16 hex), so codes aren't public. Only cup1d changes this list.",
+  "about": "cup1d owner access. Each id is scrambled (SHA-256 of 'cup1d-owner|' + a private owner key or a friend code, first 16 hex), so nothing secret is public. Entries with \"badge\": true only show the badge next to that friend code in friend lists and never give owner access. Only cup1d changes this list.",
   "owners": [
     {
-      "id": "4f0d6d12e1e00f25",
+      "id": "fe471c8b4c77ddb5",
       "role": "creator",
       "name": "cup1d"
+    },
+    {
+      "id": "720cec432411e018",
+      "role": "creator",
+      "name": "cup1d (CUP1D badge)",
+      "badge": true
     },
     {
       "id": "1a4a5e0817f4aaa9",

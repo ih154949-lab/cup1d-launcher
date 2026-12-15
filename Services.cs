@@ -78,6 +78,9 @@ public sealed class Settings
     public string ThunderstoreName { get; set; } = "";
     public List<string> BgColors { get; set; } = new();
     public string FriendCode { get; set; } = "";                     // your code (made the first time)
+    public string OwnerKey { get; set; } = "";                       // private owner key (never shared); owner access uses it instead of the code
+    public string MovedFrom { get; set; } = "";                      // your old friend code, after changing it (friends get moved over)
+    public long MovedAt { get; set; }                                // when you changed it (unix seconds)
     public string FriendName { get; set; } = "";                     // what friends see
     public bool HideCodes { get; set; }
     public string SkyPicture { get; set; } = "";                     // Home: custom sky picture ("" = the game's sky)
@@ -784,8 +787,9 @@ public static class Friends
     /// <summary>Upper case, letters / numbers only; "" if it isn't a valid code.</summary>
     public static string Clean(string s)
     {
-        string c = new string((s ?? "").ToUpperInvariant().Where(ch => Alphabet.Contains(ch)).ToArray());
-        return c.Length == 8 ? c : "";
+        // Normal codes are 8 characters; custom codes can be 4-8 letters / numbers (like CUP1D).
+        string c = new string((s ?? "").ToUpperInvariant().Where(ch => ch is >= 'A' and <= 'Z' or >= '0' and <= '9').ToArray());
+        return c.Length is >= 4 and <= 8 ? c : "";
     }
 
     public static string Pretty(string c) => c.Length == 8 ? c.Substring(0, 4) + "-" + c.Substring(4) : c;
@@ -800,7 +804,7 @@ public static class Friends
 
     public static Task SendStatus(string myCode, string name, string status, string pubKey, string music = "", string tiktok = "")
     {
-        var d = new Dictionary<string, string> { ["n"] = name, ["s"] = status, ["c"] = myCode, ["k"] = pubKey };
+        var d = new Dictionary<string, string> { ["n"] = name, ["s"] = status, ["c"] = myCode, ["k"] = pubKey, ["v"] = "2" };
         if (music.Length > 0) d["m"] = music.Length > 80 ? music[..80] : music;
         if (tiktok.Length > 0) d["tt"] = tiktok;
         return Post(Presence(myCode), d);
@@ -808,6 +812,9 @@ public static class Friends
 
     /// <summary>What friends share from Connections: code -> (song they're listening to, TikTok @name).</summary>
     public static readonly Dictionary<string, (string music, string tiktok)> Extras = new();
+
+    /// <summary>Friends whose launcher understands "I changed my friend code" (v2 status).</summary>
+    public static readonly HashSet<string> KnowsMoves = new();
 
     public static Task SendAdd(string toCode, string myCode, string name) =>
         Post(Inbox(toCode), new Dictionary<string, string> { ["t"] = "add", ["n"] = name, ["c"] = myCode });
@@ -818,16 +825,20 @@ public static class Friends
     public static Task SendNo(string toCode, string name) =>
         Post(Inbox(toCode), new Dictionary<string, string> { ["t"] = "no", ["n"] = name });
 
+
     /// <summary>Newest status per friend code from the last few minutes: code -> (status, name, time).</summary>
-    public static async Task<Dictionary<string, (string status, string name, long time, string key)>> Statuses(IEnumerable<string> codes)
+    /// <param name="pinned">code -> the chat key we already know for that friend. Statuses signed with any other key
+    /// are someone pretending to be them, so they're skipped.</param>
+    public static async Task<Dictionary<string, (string status, string name, long time, string key)>> Statuses(IEnumerable<string> codes,
+        IReadOnlyDictionary<string, string>? pinned = null, string window = "4m")
     {
         var result = new Dictionary<string, (string, string, long, string)>();
-        var list = codes.Where(c => c.Length == 8).Distinct().ToList();
+        var list = codes.Where(c => c.Length is >= 4 and <= 8).Distinct().ToList();
         if (list.Count == 0) return result;
         foreach (var chunk in list.Select((c, i) => (c, i)).GroupBy(x => x.i / 20))
         {
             string topics = string.Join(",", chunk.Select(x => Presence(x.c)));
-            foreach (var (topic, msg, time) in await Poll(topics, "4m"))
+            foreach (var (topic, msg, time) in await Poll(topics, window))
             {
                 try
                 {
@@ -837,12 +848,14 @@ public static class Friends
                     string st = d.RootElement.TryGetProperty("s", out var s2) ? s2.GetString() ?? "" : "";
                     string nm = d.RootElement.TryGetProperty("n", out var n) ? n.GetString() ?? "" : "";
                     string key = d.RootElement.TryGetProperty("k", out var k) ? k.GetString() ?? "" : "";
+                    if (pinned != null && pinned.TryGetValue(code, out string? pin) && pin.Length > 0 && key != pin) continue;
                     if (!result.TryGetValue(code, out var old) || time >= old.Item3)
                     {
                         result[code] = (st, nm, time, key);
                         string mu = d.RootElement.TryGetProperty("m", out var m2) ? m2.GetString() ?? "" : "";
                         string tt = d.RootElement.TryGetProperty("tt", out var t2) ? t2.GetString() ?? "" : "";
                         Extras[code] = (mu, TikTokLink.CleanUser(tt));
+                        if (d.RootElement.TryGetProperty("v", out var v) && v.GetString() == "2") KnowsMoves.Add(code);
                     }
                 }
                 catch (Exception) { }
@@ -867,7 +880,7 @@ public static class Friends
                 string nm = d.RootElement.TryGetProperty("n", out var n) ? n.GetString() ?? "" : "";
                 nm = nm.Length > 20 ? nm.Substring(0, 20) : nm;
                 if (kind == "no") list.Add((kind, "", nm, time));
-                else if (code.Length == 8 && code != myCode) list.Add((kind, code, nm, time));
+                else if (code.Length > 0 && code != myCode) list.Add((kind, code, nm, time));
             }
             catch (Exception) { }
         }
@@ -1072,6 +1085,14 @@ public static class ChatStore
         long r = Read.TryGetValue(code, out long t) ? t : long.MaxValue;   // first run: nothing counts as unread
         if (r == long.MaxValue) { Read[code] = With(code).Count > 0 ? With(code).Max(x => x.Time) : 0; return 0; }
         return With(code).Count(x => !x.Mine && x.Time > r);
+    }
+
+    /// <summary>A friend changed their code: their chat history moves with them.</summary>
+    public static void Rename(string oldCode, string newCode)
+    {
+        if (All.Remove(oldCode, out var l)) { if (All.TryGetValue(newCode, out var cur)) cur.AddRange(l); else All[newCode] = l; }
+        if (Read.Remove(oldCode, out long r)) Read[newCode] = r;
+        Save();
     }
 
     public static void MarkRead(string code) => Read[code] = With(code).Count > 0 ? With(code).Max(x => x.Time) : 0;

@@ -382,6 +382,7 @@ public partial class MainWindow : Window
     private int friendTicks;
     private bool friendBusy;
     private string lastSent = "";
+    private readonly HashSet<string> movedTold = new();   // friends told about your new code this session
 
     private void SetupFriends()
     {
@@ -428,7 +429,21 @@ public partial class MainWindow : Window
                 try { await Friends.SendStatus(settings.FriendCode, MyName(), mine, Chat.PublicKey(settings), SharedMusic(), SharedTikTok()); lastSent = mine; } catch (Exception) { }
             }
             MyStatus.Text = mine == "playing" ? "● You're playing" : "● You're online";
-            try { friendStatus = await Friends.Statuses(settings.Friends.Select(f => f.Code)); } catch (Exception) { }
+            var pins = settings.Friends.GroupBy(f => f.Code).ToDictionary(g => g.Key, g => g.First().PubKey);
+            try { friendStatus = await Friends.Statuses(settings.Friends.Select(f => f.Code), pins); } catch (Exception) { }
+            // After changing your code: tell each friend once they're on (checked every few minutes, for two weeks).
+            if (settings.MovedFrom.Length > 0 && (now || friendTicks % 20 == 0))
+            {
+                if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - settings.MovedAt > 14 * 86400) { settings.MovedFrom = ""; settings.Save(); }
+                else foreach (FriendEntry f in settings.Friends.ToList())
+                {
+                    // Sent through your private encrypted chat, so only you can send it: nobody else can fake a code change.
+                    // Only to friends on a launcher that understands it (older ones would show it as a weird text).
+                    var p = Chat.Pair(settings, f.PubKey);
+                    if (p == null || !Friends.KnowsMoves.Contains(f.Code) || !movedTold.Add(f.Code)) continue;
+                    try { await Chat.Send(p.Value.topic, p.Value.key, settings.FriendCode, MyName(), MoveTag + settings.FriendCode, DateTimeOffset.UtcNow.ToUnixTimeSeconds()); } catch (Exception) { }
+                }
+            }
             long nowT = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             bool changed = false;
             foreach (FriendEntry f in settings.Friends)
@@ -436,7 +451,8 @@ public partial class MainWindow : Window
                 {
                     if (st.status != "offline" && f.LastSeen < st.time) { f.LastSeen = st.time; changed = true; }
                     if (st.name.Length > 0 && st.name != f.Name) { f.Name = st.name.Length > 20 ? st.name.Substring(0, 20) : st.name; changed = true; }
-                    if (st.key.Length > 0 && st.key != f.PubKey) { f.PubKey = st.key; changed = true; keysChanged = true; }
+                    // The first key we see for a friend is kept (so someone copying their code can't take over the chat).
+                    if (st.key.Length > 0 && f.PubKey.Length == 0) { f.PubKey = st.key; changed = true; keysChanged = true; }
                 }
             // Friend requests and code answers: every tick.
             {
@@ -512,7 +528,7 @@ public partial class MainWindow : Window
     private async Task AddFriend(string raw, string knownName)
     {
         string code = Friends.Clean(raw);
-        if (code.Length == 0) { AddStatus.Text = "That doesn't look like a friend code (8 letters / numbers, like ABCD-2345)."; return; }
+        if (code.Length == 0) { AddStatus.Text = "That doesn't look like a friend code (like ABCD-2345, or a short custom one like CUP1D)."; return; }
         if (code == settings.FriendCode) { AddStatus.Text = "That's your own code."; return; }
         string shown = settings.HideCodes ? "••••-••••" : Friends.Pretty(code);
         if (settings.Friends.Any(f => f.Code == code)) { AddStatus.Text = "Already your friend."; return; }
@@ -625,6 +641,23 @@ public partial class MainWindow : Window
         if (m == null) return;
         if (time > settings.ChatSince) { settings.ChatSince = time; settings.Save(); }
         bool mine = m.Value.from == settings.FriendCode;
+        if (m.Value.text.StartsWith(MoveTag))
+        {
+            // A friend changed their friend code (this came over your encrypted chat, so it really is them).
+            string to = Friends.Clean(m.Value.text[MoveTag.Length..]);
+            FriendEntry? f = settings.Friends.FirstOrDefault(x => x.Code == who.code);
+            if (!mine && f != null && to.Length > 0 && to != f.Code && to != settings.FriendCode && !settings.Friends.Any(x => x.Code == to))
+            {
+                ChatStore.Rename(f.Code, to);
+                if (lastTexter == f.Code) lastTexter = to;
+                f.Code = to;
+                settings.Save();
+                AddStatus.Text = f.Shown + " changed their friend code. They're still in your friends.";
+                RestartChat();
+                ShowFriends();
+            }
+            return;
+        }
         if (m.Value.text.StartsWith(CallTag))
         {
             // A call from the watch, not a text: pass it to the game (fresh ones only).
@@ -986,7 +1019,7 @@ public partial class MainWindow : Window
 
     private async Task RefreshAccess()
     {
-        await Access.Refresh(settings.FriendCode);
+        await Access.Refresh(settings.FriendCode, settings.OwnerKey);
         OwnerBadge.Visibility = Access.IsOwner ? Visibility.Visible : Visibility.Collapsed;
         ShowHomeFx();
         OwnerBadgeText.Text = Access.MyRole == "creator" ? "♛ CREATOR" : "♛ OWNER";
@@ -1112,6 +1145,7 @@ public partial class MainWindow : Window
     // ---------- calls between friends (the call watch in game) ----------
     // The watch rings friends in other rooms through your private chat with them, so the room code stays between you.
     private const string CallTag = "\u0001cup1d-call|";
+    private const string MoveTag = "\u0001cup1d-moved|";
 
     private async void CheckCalls()
     {
