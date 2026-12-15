@@ -42,7 +42,7 @@ public partial class MainWindow : Window
         ShowGameDir();
         SetupBackground();
         SetupFriends();
-        Loaded += async (_, _) => { ShowModState(); RefreshLocal(); await CheckLauncherUpdate(); };
+        Loaded += async (_, _) => { UiAnim.WindowIn(this); ShowModState(); RefreshLocal(); await CheckLauncherUpdate(); };
         // Stay connected: look for a new launcher every 30 minutes too (bunnii is checked every 5), while the game is closed.
         launcherTimer.Tick += async (_, _) => { if (IsGameRunning()) return; launcherChecked = false; await CheckLauncherUpdate(); };
         launcherTimer.Start();
@@ -71,6 +71,9 @@ public partial class MainWindow : Window
         if (NavInstalled.IsChecked == true) RefreshLocal();
         if (NavSettings.IsChecked == true) { ShowGameDir(); RefreshLocal(); ShowHomeFx(); }
         if (NavBrowse.IsChecked == true) { ShowModState(); RefreshLocal(); ShowHomeFx(); }
+        // Slide the page you picked in.
+        foreach (FrameworkElement pg in new FrameworkElement[] { BrowsePage, InstalledPage, FeedPage, PostPage, SettingsPage, FriendsPage, CreditsPage, ConnectionsPage })
+            if (pg.Visibility == Visibility.Visible) UiAnim.PageIn(pg);
     }
 
     private void GoPost_Click(object s, RoutedEventArgs e) => NavPost.IsChecked = true;
