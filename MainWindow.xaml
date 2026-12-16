@@ -782,6 +782,28 @@
                                 <Button Style="{StaticResource Btn}" Content="Get TikFinity" Click="TikFinity_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
                             </StackPanel>
                         </Border>
+
+                        <!-- TikTok LIVE actions -->
+                        <Border Background="{StaticResource Card}" CornerRadius="14" Padding="18" Margin="0,12,0,0">
+                            <StackPanel>
+                                <TextBlock Text="TikTok LIVE actions" FontSize="15" FontWeight="SemiBold"/>
+                                <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,2,0,0"
+                                           Text="Your viewers control you: pick what happens to you in game when someone follows, sends a gift, shares and more. Jail locks you in a cage, Freeze sticks you in the air, Fling launches you."/>
+                                <CheckBox x:Name="TikActOnBox" Content="Turn on LIVE actions" Foreground="{StaticResource Text}" Margin="0,10,0,0"
+                                          Checked="TikActOn_Toggled" Unchecked="TikActOn_Toggled"/>
+                                <StackPanel x:Name="TikActList" Margin="0,8,0,0"/>
+                                <WrapPanel Margin="0,10,0,0">
+                                    <TextBlock Text="Big gift = at least" Foreground="{StaticResource Text}" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="TikBigCoinsBox" Width="70" Margin="8,0" LostFocus="TikNumbers_Changed"/>
+                                    <TextBlock Text="coins" Foreground="{StaticResource Text}" VerticalAlignment="Center" Margin="0,0,22,0"/>
+                                    <TextBlock Text="Likes goal every" Foreground="{StaticResource Text}" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="TikLikeEveryBox" Width="70" Margin="8,0" LostFocus="TikNumbers_Changed"/>
+                                    <TextBlock Text="likes" Foreground="{StaticResource Text}" VerticalAlignment="Center"/>
+                                </WrapPanel>
+                                <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,10,0,0"
+                                           Text="These move your own gorilla, so like all movement mods they only work in private / modded rooms. Only you see the cage and ice. “Try” runs one in game right now. TIKTOK &gt; Test in game also triggers the Follow and Gift actions."/>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
 

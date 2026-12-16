@@ -1211,6 +1211,7 @@ public partial class MainWindow : Window
     private void ShowConnections()
     {
         if (!connReady) return;
+        SetupTikActions();
         // Spotify
         var now = SpotifyLink.Now();
         SpotifyState.Text = !settings.SpotifyOn ? "Not connected" : now.Running ? "Connected" : "Connected · Spotify isn't open";

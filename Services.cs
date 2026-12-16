@@ -93,6 +93,10 @@ public sealed class Settings
     public bool ShareMusic { get; set; } = true;                     // friends see what you're listening to
     public string TikTokUser { get; set; } = "";                     // Connections: your TikTok @name
     public bool ShareTikTok { get; set; } = true;                    // friends see your TikTok @name
+    public bool TikActionsOn { get; set; }                           // TikTok LIVE actions (jail / freeze / fling) on
+    public List<TikActionRule> TikActions { get; set; } = TikActionRule.Defaults();
+    public int TikBigGiftCoins { get; set; } = 100;                  // a gift this big (or bigger) uses the "Big gift" action
+    public int TikLikeEvery { get; set; } = 500;                     // "Likes goal" every this many likes
     public string WakeWord { get; set; } = "hey cupid";
     public string CupidVoice { get; set; } = "";                     // Windows voice for Cupid ("" = default)
     public int CupidRate { get; set; }                               // -5 .. 5
@@ -917,6 +921,34 @@ public sealed class CodeAskView
     public string Nick { get; init; } = "";
     public string Title => (Nick.Length > 0 ? Nick : Name.Length > 0 ? Name : "Someone") + " wants your friend code";
     public string Sub => "Asked in Gorilla Tag" + (Name.Length > 0 && Name != Nick ? "  ·  launcher name: " + Name : "");
+}
+
+/// <summary>One TikTok LIVE action: when this happens on your LIVE (Trigger), this happens to you in game (Action).</summary>
+public sealed class TikActionRule
+{
+    public string Trigger { get; set; } = "";        // follow, gift, biggift, share, subscribe, like, join
+    public string Action { get; set; } = "none";     // none, jail, freeze, fling, random
+    public double Seconds { get; set; } = 5;         // jail / freeze time
+    public string Dir { get; set; } = "up";          // fling: up, forward, back, left, right, down, random
+    public double Height { get; set; } = 15;         // fling: how high (up speed)
+    public double Power { get; set; } = 0;           // fling: how hard sideways
+
+    public static readonly (string key, string name)[] Triggers =
+    {
+        ("follow", "Someone follows"), ("gift", "Someone sends a gift"), ("biggift", "Big gift"),
+        ("subscribe", "Someone subscribes"), ("share", "Someone shares"), ("like", "Likes goal"), ("join", "Someone joins"),
+    };
+
+    public static List<TikActionRule> Defaults() => new()
+    {
+        new() { Trigger = "follow", Action = "jail", Seconds = 5 },
+        new() { Trigger = "gift", Action = "fling", Dir = "up", Height = 15 },
+        new() { Trigger = "biggift", Action = "freeze", Seconds = 10 },
+        new() { Trigger = "subscribe", Action = "none" },
+        new() { Trigger = "share", Action = "none" },
+        new() { Trigger = "like", Action = "none" },
+        new() { Trigger = "join", Action = "none" },
+    };
 }
 
 /// <summary>Files the game (bunnii) and the launcher share in %APPDATA%\cup1d.</summary>
