@@ -21,9 +21,48 @@ public partial class MainWindow
     private static readonly (string key, string name)[] TikDirNames =
         { ("up", "Straight up"), ("forward", "Forward"), ("back", "Backward"), ("left", "Left"), ("right", "Right"), ("down", "Down"), ("random", "Random way") };
 
+    private DateTime tikWroteAt = DateTime.MinValue;
+
+    /// <summary>Changes made in game (TikTok menu > Actions) are saved to tiktok_actions.json: bring them into the launcher.</summary>
+    private bool ImportTikActions()
+    {
+        try
+        {
+            string path = Path.Combine(GameLink.Dir, "tiktok_actions.json");
+            if (!File.Exists(path)) return false;
+            DateTime t = File.GetLastWriteTimeUtc(path);
+            if (t <= tikWroteAt) return false;
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path));
+            JsonElement root = doc.RootElement;
+            if (!root.TryGetProperty("editedBy", out var by) || by.GetString() != "game") { tikWroteAt = t; return false; }
+            if (root.TryGetProperty("on", out var on)) settings.TikActionsOn = on.ValueKind == JsonValueKind.True;
+            if (root.TryGetProperty("rules", out var rules) && rules.ValueKind == JsonValueKind.Array)
+                foreach (JsonElement r in rules.EnumerateArray())
+                {
+                    string trig = r.TryGetProperty("t", out var tt) ? tt.GetString() ?? "" : "";
+                    TikActionRule? rule = settings.TikActions.FirstOrDefault(x => x.Trigger == trig);
+                    if (rule == null) { if (trig.Length == 0) continue; rule = new TikActionRule { Trigger = trig }; settings.TikActions.Add(rule); }
+                    if (r.TryGetProperty("a", out var a)) rule.Action = a.GetString() ?? "none";
+                    if (r.TryGetProperty("sec", out var s) && s.TryGetDouble(out double sv)) rule.Seconds = sv;
+                    if (r.TryGetProperty("dir", out var d)) rule.Dir = d.GetString() ?? "up";
+                    if (r.TryGetProperty("height", out var h) && h.TryGetDouble(out double hv)) rule.Height = hv;
+                    if (r.TryGetProperty("power", out var pw) && pw.TryGetDouble(out double pv)) rule.Power = pv;
+                }
+            settings.Save();
+            tikWroteAt = t;
+            return true;
+        }
+        catch (Exception) { return false; }
+    }
+
     private void SetupTikActions()
     {
-        if (tikActReady) return;
+        if (tikActReady)
+        {
+            if (!ImportTikActions()) return;
+            tikActReady = false;          // changed in game: rebuild the rows
+        }
+        else ImportTikActions();
         tikActReady = true;
         // Every trigger has a row, also ones added after the settings were first saved.
         foreach (var (key, _) in TikActionRule.Triggers)
@@ -201,6 +240,7 @@ public partial class MainWindow
             string path = Path.Combine(GameLink.Dir, "tiktok_actions.json");
             File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(d));
             File.Move(path + ".tmp", path, true);
+            tikWroteAt = File.GetLastWriteTimeUtc(path);
         }
         catch (Exception) { }
     }
