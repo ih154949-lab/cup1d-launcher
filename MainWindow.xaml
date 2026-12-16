@@ -792,6 +792,13 @@
                                 <CheckBox x:Name="TikActOnBox" Content="Turn on LIVE actions" Foreground="{StaticResource Text}" Margin="0,10,0,0"
                                           Checked="TikActOn_Toggled" Unchecked="TikActOn_Toggled"/>
                                 <StackPanel x:Name="TikActList" Margin="0,8,0,0"/>
+                                <TextBlock Text="TIKTOK ONLY" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,16,0,4"/>
+                                <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}"
+                                           Text="Turn the whole bunnii mod menu off (every mod goes off) and keep only TikTok LIVE: bubbles, cards and these actions keep working. In game you can also hold the menu button for 3 seconds to bring the menu back."/>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Style="{StaticResource Btn}" Content="Turn menu off (TikTok only)" Click="MenuOff_Click" Margin="0,0,8,0"/>
+                                    <Button Style="{StaticResource Btn}" Content="Turn menu back on" Click="MenuOn_Click"/>
+                                </WrapPanel>
                                 <WrapPanel Margin="0,10,0,0">
                                     <TextBlock Text="Big gift = at least" Foreground="{StaticResource Text}" VerticalAlignment="Center"/>
                                     <TextBox x:Name="TikBigCoinsBox" Width="70" Margin="8,0" LostFocus="TikNumbers_Changed"/>

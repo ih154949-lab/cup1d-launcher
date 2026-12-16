@@ -141,7 +141,7 @@ public static class HomeFx
         return "";
     }
 
-    public static void Write(Settings s, string joinCode = "")
+    public static void Write(Settings s, string joinCode = "", bool? menuOn = null)
     {
         try
         {
@@ -153,6 +153,7 @@ public static class HomeFx
             };
             foreach (var o in Owner) d[o.key] = s.Fx.Contains(o.key);
             if (joinCode.Length > 0) d["joinCode"] = joinCode;
+            if (menuOn != null) d["menuOn"] = menuOn.Value;      // one-shot: only when you press the button
             Directory.CreateDirectory(GameLink.Dir);
             File.WriteAllText(Path.Combine(GameLink.Dir, "home.json"), JsonSerializer.Serialize(d));
         }

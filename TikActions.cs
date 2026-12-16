@@ -142,6 +142,20 @@ public partial class MainWindow
 
     private void TikActNote(string text) => TikFinityState.Text = text;
 
+    private void MenuOff_Click(object s, RoutedEventArgs e)
+    {
+        HomeFx.Write(settings, "", false);
+        SwitchAnim.Shake(s);
+        TikActNote(IsGameRunning() ? "bunnii menu turned off: TikTok LIVE still works." : "The bunnii menu will be off next time you play (TikTok LIVE still works).");
+    }
+
+    private void MenuOn_Click(object s, RoutedEventArgs e)
+    {
+        HomeFx.Write(settings, "", true);
+        SwitchAnim.Shake(s);
+        TikActNote("bunnii menu is on.");
+    }
+
     private void TikActOn_Toggled(object s, RoutedEventArgs e)
     {
         if (!tikActReady) return;
