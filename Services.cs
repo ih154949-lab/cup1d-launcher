@@ -93,7 +93,7 @@ public sealed class Settings
     public bool ShareMusic { get; set; } = true;                     // friends see what you're listening to
     public string TikTokUser { get; set; } = "";                     // Connections: your TikTok @name
     public bool ShareTikTok { get; set; } = true;                    // friends see your TikTok @name
-    public bool TikActionsOn { get; set; }                           // TikTok LIVE actions (jail / freeze / fling) on
+    public bool TikActionsOn { get; set; }                           // TikTok LIVE actions (jail, freeze, fling, rocket, spin...) on
     public List<TikActionRule> TikActions { get; set; } = TikActionRule.Defaults();
     public int TikBigGiftCoins { get; set; } = 100;                  // a gift this big (or bigger) uses the "Big gift" action
     public int TikLikeEvery { get; set; } = 500;                     // "Likes goal" every this many likes
@@ -927,7 +927,7 @@ public sealed class CodeAskView
 public sealed class TikActionRule
 {
     public string Trigger { get; set; } = "";        // follow, gift, biggift, share, subscribe, like, join
-    public string Action { get; set; } = "none";     // none, jail, freeze, fling, random
+    public string Action { get; set; } = "none";     // none, jail, freeze, fling, rocket, spin, moon, heavy, bounce, slow, speed, drunk, float, boom, blind, random
     public double Seconds { get; set; } = 5;         // jail / freeze time
     public string Dir { get; set; } = "up";          // fling: up, forward, back, left, right, down, random
     public double Height { get; set; } = 15;         // fling: how high (up speed)
