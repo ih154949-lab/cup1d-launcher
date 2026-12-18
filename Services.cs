@@ -927,7 +927,7 @@ public sealed class CodeAskView
 public sealed class TikActionRule
 {
     public string Trigger { get; set; } = "";        // follow, gift, biggift, share, subscribe, like, join
-    public string Action { get; set; } = "none";     // none, jail, freeze, fling, rocket, spin, moon, heavy, bounce, slow, speed, drunk, float, boom, blind, random
+    public string Action { get; set; } = "none";     // none, jail, freeze, fling, rocket, spin, moon, heavy, bounce, slow, speed, drunk, float, boom, blind, skydive, tornado, bubble, party, glue, nojump, superjump, antigrav, quake, ice, random
     public double Seconds { get; set; } = 5;         // jail / freeze time
     public string Dir { get; set; } = "up";          // fling: up, forward, back, left, right, down, random
     public double Height { get; set; } = 15;         // fling: how high (up speed)

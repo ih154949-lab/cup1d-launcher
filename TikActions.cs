@@ -20,8 +20,11 @@ public partial class MainWindow
         { ("none", "Nothing"), ("jail", "Jail"), ("freeze", "Freeze in the air"), ("fling", "Fling"), ("rocket", "Rocket (blast off up)"),
           ("spin", "Spin around"), ("moon", "Moon gravity"), ("heavy", "Super heavy"), ("bounce", "Bouncy floor"), ("slow", "Slow-mo"),
           ("speed", "Speed boost"), ("drunk", "Dizzy (random pushes)"), ("float", "Float up"), ("boom", "Explode"), ("blind", "Lights out (screen goes dark)"),
+          ("skydive", "Skydive (up into the sky)"), ("tornado", "Tornado"), ("bubble", "Bubble trap (float up in a bubble)"),
+          ("party", "Party (confetti)"), ("glue", "Glued to the floor"), ("nojump", "No jumping"), ("superjump", "Super jump"),
+          ("antigrav", "Upside-down gravity"), ("quake", "Earthquake"), ("ice", "Slippery (ice)"),
           ("random", "Random (any of these)") };
-    private static bool TikTimed(string a) => a is "jail" or "freeze" or "rocket" or "spin" or "moon" or "heavy" or "bounce" or "slow" or "speed" or "drunk" or "float" or "blind" or "random";
+    private static bool TikTimed(string a) => a is "jail" or "freeze" or "rocket" or "spin" or "moon" or "heavy" or "bounce" or "slow" or "speed" or "drunk" or "float" or "blind" or "tornado" or "bubble" or "party" or "glue" or "nojump" or "superjump" or "antigrav" or "quake" or "ice" or "random";
     private static bool TikWay(string a) => a is "fling" or "boom" or "random";
     private static readonly (string key, string name)[] TikDirNames =
         { ("up", "Straight up"), ("forward", "Forward"), ("back", "Backward"), ("left", "Left"), ("right", "Right"), ("down", "Down"), ("random", "Random way") };
