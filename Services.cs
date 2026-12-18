@@ -937,6 +937,7 @@ public sealed class TikActionRule
     {
         ("follow", "Someone follows"), ("gift", "Someone sends a gift"), ("biggift", "Big gift"),
         ("subscribe", "Someone subscribes"), ("share", "Someone shares"), ("like", "Likes goal"), ("join", "Someone joins"),
+        ("goal", "Gift goal reached"),
     };
 
     public static List<TikActionRule> Defaults() => new()
@@ -948,6 +949,7 @@ public sealed class TikActionRule
         new() { Trigger = "share", Action = "none" },
         new() { Trigger = "like", Action = "none" },
         new() { Trigger = "join", Action = "none" },
+        new() { Trigger = "goal", Action = "party", Seconds = 8 },
     };
 }
 
