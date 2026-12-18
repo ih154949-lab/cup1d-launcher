@@ -399,6 +399,7 @@ public partial class MainWindow : Window
         askTimer.Tick += (_, _) => { CheckAsks(); CheckCalls(); };
         askTimer.Start();
         SetupConnections();
+        SetupFriendLive();
         // Owner access: check the list now and every 10 minutes.
         Loaded += async (_, _) => await RefreshAccess();
         accessTimer.Tick += async (_, _) => await RefreshAccess();

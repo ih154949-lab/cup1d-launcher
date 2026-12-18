@@ -777,6 +777,10 @@
                                 <TextBlock x:Name="TikFinityState" FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                                 <CheckBox x:Name="BubblesBox" Content="Show my LIVE chat, gifts and follows as bubbles in game" Foreground="{StaticResource Text}" Margin="0,8,0,0"
                                           Checked="Bubbles_Toggled" Unchecked="Bubbles_Toggled"/>
+                                <CheckBox x:Name="ShareLiveBox" Content="Send my LIVE bubbles to my friends (they see them in their game, even in other lobbies)" Foreground="{StaticResource Text}" Margin="0,8,0,0"
+                                          Checked="FriendLive_Toggled" Unchecked="FriendLive_Toggled"/>
+                                <CheckBox x:Name="FriendsLiveBox" Content="Show my friends' LIVE bubbles in my game" Foreground="{StaticResource Text}" Margin="0,6,0,0"
+                                          Checked="FriendLive_Toggled" Unchecked="FriendLive_Toggled"/>
                                 <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,6,0,0"
                                            Text="TikTok doesn't let apps like this log in, so LIVE events come through TikFinity (free): open it, connect it to your LIVE, and bunnii picks them up."/>
                                 <Button Style="{StaticResource Btn}" Content="Get TikFinity" Click="TikFinity_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>

@@ -92,7 +92,9 @@ public sealed class Settings
     public bool SpotifyOn { get; set; }                              // Connections: Spotify linked
     public bool ShareMusic { get; set; } = true;                     // friends see what you're listening to
     public string TikTokUser { get; set; } = "";                     // Connections: your TikTok @name
-    public bool ShareTikTok { get; set; } = true;                    // friends see your TikTok @name
+    public bool ShareTikTok { get; set; } = true;
+    public bool ShareLive { get; set; } = true;                      // your LIVE bubbles go to your friends' game
+    public bool FriendsLive { get; set; } = true;                    // your friends' LIVE bubbles show in your game                    // friends see your TikTok @name
     public bool TikActionsOn { get; set; }                           // TikTok LIVE actions (jail, freeze, fling, rocket, spin...) on
     public List<TikActionRule> TikActions { get; set; } = TikActionRule.Defaults();
     public int TikBigGiftCoins { get; set; } = 100;                  // a gift this big (or bigger) uses the "Big gift" action
@@ -891,7 +893,15 @@ public static class Friends
         return list;
     }
 
-    private static async Task<List<(string topic, string message, long time)>> Poll(string topics, string since)
+    /// <summary>LIVE bubbles shared with friends: one topic per friend code.</summary>
+    public static string LiveTopic(string code) => "cup1d-l-" + code.ToLowerInvariant();
+    public static async Task PostText(string topic, string body)
+    {
+        using var content = new StringContent(body, Encoding.UTF8, "text/plain");
+        using var r = await http.PostAsync(Server + topic, content);
+    }
+
+    internal static async Task<List<(string topic, string message, long time)>> Poll(string topics, string since)
     {
         var list = new List<(string, string, long)>();
         string text = await http.GetStringAsync(Server + topics + "/json?poll=1&since=" + since);
@@ -968,6 +978,25 @@ public static class GameLink
                 JsonSerializer.Serialize(list.Select(f => new Dictionary<string, string> { ["code"] = f.code, ["name"] = f.name, ["status"] = f.status })));
         }
         catch (Exception) { }
+    }
+
+    /// <summary>Reads a .jsonl file the game wrote and empties it.</summary>
+    public static string[] TakeLines(string name)
+    {
+        string f = System.IO.Path.Combine(Dir, name);
+        try
+        {
+            if (!File.Exists(f) || new FileInfo(f).Length == 0) return Array.Empty<string>();
+            string[] lines = File.ReadAllLines(f);
+            File.WriteAllText(f, "");
+            return lines.Where(l => l.Trim().Length > 0).ToArray();
+        }
+        catch (Exception) { return Array.Empty<string>(); }
+    }
+
+    public static void AppendLines(string name, IEnumerable<string> lines)
+    {
+        try { Directory.CreateDirectory(Dir); File.AppendAllLines(System.IO.Path.Combine(Dir, name), lines); } catch (Exception) { }
     }
 
     /// <summary>Calls the game wants to make / answer (call_out.jsonl; emptied after reading).</summary>
